@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { CODE_SECTIONS, sectionColor, SHAPE_PATH } from "../lib/styles";
+import { Toggle, Segmented } from "./ui";
 
 // Parallel R/Python code panels (Task E). Each panel is placed beside the tool it mirrors
 // (Sampler ★ / Sample Results ● / Collect table ▲ / Collect plot ■) and stacks below on
@@ -270,34 +271,17 @@ export function CodeBeside({ children, sectionId, lines, cbMode }) {
 // Page-header control: the off/R/Python toggle + (when on) the color-blind palette switch.
 export function CodeControls({ codeLang, cbMode, onSetLang, onToggleCb }) {
   const on = codeLang === "r" || codeLang === "python";
-  const langBtn = (val, label) => (
-    <button key={val} onClick={() => onSetLang(val)}
-      style={{ padding:"4px 12px", border:"1px solid " + (codeLang === val ? "#6366f1" : "var(--border-2)"),
-        background: codeLang === val ? "#6366f1" : "var(--surface)", color: codeLang === val ? "#fff" : "var(--text-2)",
-        fontSize:12, fontWeight:600, cursor:"pointer",
-        borderRadius: val === "off" ? "7px 0 0 7px" : val === "python" ? "0 7px 7px 0" : 0,
-        marginLeft: val === "off" ? 0 : -1 }}>
-      {label}
-    </button>
-  );
   // The color-blind checkbox sits to the LEFT of the toggle, so the toggle (which is the
   // rightmost item and the group is right-anchored in the header) stays fixed in place as the
   // checkbox shows/hides. The logo up top now signals the active color palette.
   return (
     <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", justifyContent:"flex-end" }}>
       {on && (
-        <button onClick={onToggleCb} title="Toggle the color-blind palette"
-          aria-pressed={cbMode}
-          style={{ display:"inline-flex", alignItems:"center", padding:"4px 10px", fontSize:12, fontWeight:600,
-            background: cbMode ? "#6366f1" : "var(--surface)", color: cbMode ? "#fff" : "var(--text-2)",
-            border:"1px solid " + (cbMode ? "#6366f1" : "var(--border-2)"), borderRadius:7, cursor:"pointer" }}>
-          Color-blind
-        </button>
+        <Toggle on={cbMode} onChange={onToggleCb} label="Color-blind" title="Toggle the color-blind palette" />
       )}
       <span style={{ fontSize:12, fontWeight:700, color:"var(--text-3)" }}>{"</> "}Code</span>
-      <div style={{ display:"flex" }}>
-        {langBtn("off", "Off")}{langBtn("r", "R")}{langBtn("python", "Python")}
-      </div>
+      <Segmented label="Code language" value={codeLang} onChange={onSetLang}
+        options={[["off", "Off"], ["r", "R"], ["python", "Python"]]} />
     </div>
   );
 }

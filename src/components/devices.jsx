@@ -339,10 +339,7 @@ function SpinnerDevice({ device, onChange, animState, onSpinReady }) {
             style={{ ...btnPlus, flex:1 }}>Equalize</button>
         </div>
       </div>
-      <div style={{ fontSize:12, color:"var(--text-faint)", display:"flex", alignItems:"center", gap:5, marginTop:6 }}>
-      <input type="checkbox" checked={true} disabled={true} readOnly />
-      <span>Always with replacement</span>
-    </div>
+      <ReplacementToggle device={device} fixed />
   </div>
   );
 }

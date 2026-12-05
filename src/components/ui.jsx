@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { iSm, btnPlus, ctrlLbl } from "../lib/styles";
+import { iSm, btnPlus, ctrlLbl, ctl, CTL_H } from "../lib/styles";
 
 function Sel({ label, value, onChange, options, labels }) {
   return (
@@ -36,13 +36,23 @@ function InlineEdit({ value, onChange, style = {} }) {
   );
 }
 
-function ReplacementToggle({ device, onChange }) {
+// With/without replacement: a dashed device button (matching "+ category" / "Fill from data")
+// whose text names the current mode; a click flips it. `fixed` (the spinner, which is always
+// with replacement) shows the same button disabled.
+function ReplacementToggle({ device, onChange, fixed }) {
+  const withR = fixed || device.withReplacement !== false;
   return (
-    <label style={{ fontSize:12, color:"var(--text-2)", display:"flex", alignItems:"center", gap:5, marginTop:6, cursor:"pointer" }}>
-      <input type="checkbox" checked={device.withReplacement !== false}
-        onChange={e => onChange({ ...device, withReplacement: e.target.checked })} />
-      Sample with replacement
-    </label>
+    <div style={{ display:"flex", marginTop:6 }}>
+      <button type="button" disabled={fixed} aria-pressed={fixed ? undefined : withR}
+        onClick={fixed ? undefined : () => onChange({ ...device, withReplacement: !withR })}
+        title={fixed ? "A spinner always samples with replacement"
+          : withR ? "Each draw is put back before the next — click to sample without replacement"
+          : "Each draw is removed before the next — click to sample with replacement"}
+        style={{ ...btnPlus, fontFamily:"inherit",
+          ...(fixed ? { color:"var(--text-faint)", background:"var(--surface-2)", borderColor:"var(--border)", cursor:"not-allowed" } : null) }}>
+        {withR ? "↻ With replacement" : "→ Without replacement"}
+      </button>
+    </div>
   );
 }
 
@@ -140,13 +150,54 @@ function NumInput({ value, onChange, round, style, ...rest }) {
   );
 }
 
-function ChkLabel({ checked, onChange, label }) {
+// The one on/off control for plot options. A pill: off = plain surface, on = indigo tint +
+// indigo border + bold ink. (Pill = a state you toggle; the rectangular btnNav = an action.)
+// `small` is the compact size used for the per-variable chips beside the X/Y selectors.
+const toggleStyle = (on, small) => ({
+  ...ctl, padding: small ? "0 8px" : "0 10px", borderRadius: 999, cursor: "pointer", whiteSpace: "nowrap",
+  fontWeight: on ? 700 : 500,
+  border: "1px solid " + (on ? "#6366f1" : "var(--border-2)"),
+  background: on ? "var(--accent-soft)" : "var(--surface)",
+  color: on ? "var(--accent-ink)" : "var(--text-2)",
+});
+function Toggle({ on, onChange, label, title, small, style }) {
   return (
-    <label style={{ display:"flex", alignItems:"center", gap:4, cursor:"pointer", color:"var(--text-2)" }}>
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
-      {label}
-    </label>
+    <button type="button" className="prism-toggle" aria-pressed={!!on} title={title}
+      onClick={() => onChange(!on)} style={{ ...toggleStyle(on, small), ...style }}>{label}</button>
   );
 }
 
-export { Sel, InlineEdit, ReplacementToggle, FillFromData, RangeInput, ChkLabel, NumInput };
+// Pick one of several: joined pills sharing Toggle's on/off look. options: [[value, label], …].
+function Segmented({ value, onChange, options, label }) {
+  return (
+    // Each segment carries its own border (neighbours overlap by 1px), and the two ends take the
+    // pill's rounded outer corners — so the selected segment's indigo border follows the curve
+    // exactly like a Toggle's, instead of an inset square inside a rounded frame.
+    <div role="group" aria-label={label} className="prism-seg"
+      style={{ display:"inline-flex", height:CTL_H, verticalAlign:"middle" }}>
+      {options.map(([val, lab], i) => {
+        const on = value === val, first = i === 0, last = i === options.length - 1;
+        return (
+          <button key={val} type="button" aria-pressed={on} onClick={() => onChange(val)}
+            style={{ ...ctl, padding:"0 10px", marginLeft: first ? 0 : -1, position:"relative", zIndex: on ? 1 : 0,
+              border:"1px solid " + (on ? "#6366f1" : "var(--border-2)"),
+              borderRadius: `${first ? 999 : 0}px ${last ? 999 : 0}px ${last ? 999 : 0}px ${first ? 999 : 0}px`,
+              background: on ? "var(--accent-soft)" : "var(--surface)", color: on ? "var(--accent-ink)" : "var(--text-2)",
+              fontWeight: on ? 700 : 500, cursor:"pointer", whiteSpace:"nowrap" }}>{lab}</button>
+        );
+      })}
+    </div>
+  );
+}
+
+// A labelled cluster of toggles ("Show", "Tools"), so a long row reads as groups.
+function ToggleGroup({ label, children }) {
+  return (
+    <div role="group" aria-label={label} style={{ display:"inline-flex", gap:5, alignItems:"center", flexWrap:"wrap" }}>
+      <span style={{ fontSize:11, fontWeight:700, color:"var(--text-3)", textTransform:"uppercase", letterSpacing:".04em", marginRight:2 }}>{label}</span>
+      {children}
+    </div>
+  );
+}
+
+export { Sel, InlineEdit, ReplacementToggle, FillFromData, RangeInput, NumInput, Toggle, Segmented, ToggleGroup, toggleStyle };

@@ -7,7 +7,7 @@ import { validateExpr, lexExpr, aliasFor } from "../lib/expr";
 import { useContainerWidth } from "../lib/hooks";
 import { makeScale, stackDots } from "../lib/scale";
 import { clampVal, snapValue, snapMeasure, regions, binRegions, evenCuts, conservativeBand, clipLine, makeBins, MAX_BINS, movingMean } from "../lib/measure";
-import { Sel, ChkLabel, InlineEdit, NumInput } from "./ui";
+import { Sel, InlineEdit, NumInput, Toggle, Segmented, ToggleGroup, toggleStyle } from "./ui";
 import { FormulaPanel, FormulaMenu, DERIVED_FN_GROUPS } from "./formulas";
 import { renameInFormula, fmtFormulaVal, combineOps } from "../lib/formula";
 
@@ -374,8 +374,21 @@ function RulerOverlay({ W, topY, botY, lineY, sx, inv, xlo, xhi, pts, onChange, 
             {/* handle + letter */}
             <rect x={x - 6} y={lineY - 9} width={12} height={9} rx={2} fill="var(--ruler-line)" stroke="#fff" strokeWidth={1} />
             <text x={x} y={lineY - 1.5} textAnchor="middle" fontSize={11} fontWeight={800} fill="#fff">{i === 0 ? "A" : "B"}</text>
-            {/* what this endpoint landed on (measure name or constant value) */}
-            <text x={x} y={lineY + 16} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--ruler-text)">{opLabel(p)}</text>
+            {/* what this endpoint landed on (measure name or constant value). Anchored to a
+                marker → written beside that marker (next to its number, not up by the bar, where
+                two close ends' names collided); a free end → under the bar. Either way it reads
+                outward, away from the other end, so near-equal ends don't overprint. */}
+            {(() => {
+              const other = sx(pts[1 - i].value);
+              const right = x > other || (x === other && i === 0);
+              const lx = (ring ? ring.x : x) + (right ? 12 : -12);
+              const ly = ring ? ring.y + 1 : lineY + 16;   // just above the mean's own number
+              return (
+                <text x={lx} y={ly} textAnchor={right ? "start" : "end"} fontSize={11} fontWeight={700}
+                  fill="var(--ruler-text)" stroke="var(--surface)" strokeWidth={3} strokeLinejoin="round"
+                  paintOrder="stroke" style={{ pointerEvents:"none" }}>{opLabel(p)}</text>
+              );
+            })()}
             {/* anchored to the divider → a ruler-colored ring on the divider's own grab box
                 (at topY) that drags the divider directly; the endpoint then follows. */}
             {p.cut != null && onCutDrag && (
@@ -389,19 +402,27 @@ function RulerOverlay({ W, topY, botY, lineY, sx, inv, xlo, xhi, pts, onChange, 
           </g>
         );
       })}
-      {/* signed-distance read-out at the bar midpoint */}
-      <text x={midX} y={lineY - 7} textAnchor="middle" fontSize={12} fontWeight={800} fill="var(--ruler-text)">
-        A − B = {fmtNum(diff)}
-      </text>
-      {/* ＋ track affordance (Sample Results only) */}
-      {canTrack && (() => {
-        const ty = lineY - 20, label = "＋ track";
-        const w = label.length * 5.4 + 10;
+      {/* Read-out row above the A/B handles: "A − B = …" then, with a clear gap, the ＋ track
+          button (Sample Results only). Side by side rather than stacked, so neither sits on
+          the handles; the row is centred on the bar and kept inside the plot. */}
+      {(() => {
+        const txt = `A − B = ${fmtNum(diff)}`;
+        const dw = txt.length * 6.9;                 // ≈ 12px bold width
+        const tLabel = "＋ track", tw = canTrack ? 58 : 0, gap = canTrack ? 10 : 0;
+        const total = dw + gap + tw;
+        const x0 = Math.max(4, Math.min(W - 4 - total, midX - total / 2));
+        const base = lineY - 15;                     // handles start at lineY − 9
         return (
-          <g style={{ cursor:"pointer" }} onClick={e => { e.stopPropagation(); onTrackDiff(a, b); }}>
-            <title>Track A − B as a derived column in Collect Statistics</title>
-            <rect x={midX - w / 2} y={ty - 9} width={w} height={13} rx={3} fill="var(--ruler-soft)" stroke="#5eead4" strokeWidth={1} />
-            <text x={midX} y={ty} textAnchor="middle" fontSize={11} fontWeight={800} fill="var(--ruler-text)">{label}</text>
+          <g>
+            <text x={x0} y={base} fontSize={12} fontWeight={800} fill="var(--ruler-text)"
+              stroke="var(--surface)" strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">{txt}</text>
+            {canTrack && (
+              <g style={{ cursor:"pointer" }} onClick={e => { e.stopPropagation(); onTrackDiff(a, b); }}>
+                <title>Track A − B as a derived column in Collect Statistics</title>
+                <rect x={x0 + dw + gap} y={base - 12} width={tw} height={16} rx={8} fill="var(--ruler-soft)" stroke="#5eead4" strokeWidth={1} />
+                <text x={x0 + dw + gap + tw / 2} y={base} textAnchor="middle" fontSize={11} fontWeight={800} fill="var(--ruler-text)">{tLabel}</text>
+              </g>
+            )}
           </g>
         );
       })()}
@@ -1651,9 +1672,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     return (
       <button onClick={() => toggleAsCat(h)} aria-pressed={on}
         title={on ? `Plotting ${nm(h)} as categories — click to treat as numeric` : `Treat ${nm(h)} as categories (e.g. 0/1 codes or years)`}
-        style={{ padding:"2px 7px", marginLeft:-4, border:"1px solid var(--border-2)", borderRadius:6,
-          background: on ? "#6366f1" : "var(--surface)", color: on ? "#fff" : "var(--text-2)",
-          fontSize:11, fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>{on ? "Aa" : "123"}</button>
+        className="prism-toggle" style={{ ...toggleStyle(on, true), marginLeft:-4 }}>{on ? "Aa" : "123"}</button>
     );
   };
 
@@ -1665,9 +1684,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     return (<>
       <button onClick={() => toggleBins(h)} aria-pressed={on}
         title={on ? `Grouping ${nm(h)} into intervals — click to plot it as numbers` : `Group ${nm(h)} into equal-width intervals`}
-        style={{ padding:"2px 7px", marginLeft:-4, border:"1px solid var(--border-2)", borderRadius:6,
-          background: on ? "#6366f1" : "var(--surface)", color: on ? "#fff" : "var(--text-2)",
-          fontSize:11, fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>Bins</button>
+        className="prism-toggle" style={{ ...toggleStyle(on, true), marginLeft:-4 }}>Bins</button>
       {on && b && (
         <span style={{ display:"inline-flex", gap:4, alignItems:"center", fontSize:12, color:"var(--text-2)" }}>
           <NumInput min={2} max={MAX_BINS} step={1} value={b.k} aria-label={`Number of bins for ${nm(h)}`}
@@ -1688,9 +1705,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     return (
       <button onClick={() => setCombining(on ? null : { axis, h, sel: [], label: null })} aria-pressed={on}
         title={`Combine categories of ${nm(h)} into one group (adds a formula column)`}
-        style={{ padding:"2px 7px", marginLeft:-4, border:"1px solid var(--border-2)", borderRadius:6,
-          background: on ? "#6366f1" : "var(--surface)", color: on ? "#fff" : "var(--text-2)",
-          fontSize:11, fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>Combine</button>
+        className="prism-toggle" style={{ ...toggleStyle(on, true), marginLeft:-4 }}>Combine</button>
     );
   };
   const combineRow = (() => {
@@ -1707,12 +1722,8 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
       if (header !== h) (axis === "x" ? setXVar : setYVar)(header);
       setCombining({ axis, h: header, sel: [], label: null });
     };
-    const chipBtn = (c, picked) => ({
-      padding:"2px 8px", borderRadius:12, cursor:"pointer", fontFamily:"inherit", fontSize:12,
-      border: "1px solid " + (picked ? "#6366f1" : "var(--border-2)"),
-      background: picked ? "#6366f1" : "var(--surface)", color: picked ? "#fff" : "var(--text-2)",
-      fontWeight: groupOf.has(c) ? 700 : 400,
-    });
+    // Same pill as every plot toggle; an already-combined group is marked with a dashed border.
+    const chipBtn = (c, picked) => ({ ...toggleStyle(picked), ...(groupOf.has(c) && !picked ? { borderStyle:"dashed", fontWeight:700 } : null) });
     return (
       <div role="group" aria-label={`Combine categories of ${nm(h)}`}
         style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginBottom:8, padding:"6px 8px",
@@ -1720,7 +1731,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
         <span>Pick categories of <b>{nm(h)}</b> to combine:</span>
         {cats.map(c => {
           const picked = sel.includes(c);
-          return <button key={c} aria-pressed={picked} style={chipBtn(c, picked)}
+          return <button key={c} className="prism-toggle" aria-pressed={picked} style={chipBtn(c, picked)}
             title={groupOf.has(c) ? `${c} = ${groupOf.get(c).cats.join(", ")}` : undefined}
             onClick={() => setCombining(st => ({ ...st, sel: picked ? st.sel.filter(x => x !== c) : [...st.sel, c] }))}>{c}</button>;
         })}
@@ -1758,68 +1769,62 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
       {combineRow}
 
       {/* Stat toggles — adapt to the variable types */}
-      <div style={{ display:"flex", gap:10, marginBottom:8, flexWrap:"wrap", fontSize:12 }}>
-        {showStatToggles && (
-          <>
-            <ChkLabel checked={showBox} onChange={setShowBox} label="Boxplot" />
-            <ChkLabel checked={showMean} onChange={setShowMean} label="△ Mean" />
-            {bivariate && <ChkLabel checked={showOverall} onChange={setShowOverall} label="┆ Overall mean" />}
-            <ChkLabel checked={showSD} onChange={setShowSD} label="↔ ±1 SD" />
-            {((xNumeric && !bivariate) || (bivariate && (xNumeric !== yNumeric))) && <ChkLabel checked={showDensity} onChange={setShowDensity} label="∿ Density" />}
-          </>
-        )}
-        {bivariate && xNumeric && yNumeric && (
-          <ChkLabel checked={showLS} onChange={setShowLS} label="LS Line" />
-        )}
-        {refAvail && <ChkLabel checked={refOn} onChange={setRefOn} label="Ref line" />}
-        {refAvail && <ChkLabel checked={mmOn} onChange={setMmOn} label="Moving mean" />}
-        {showCatToggles && (
-          <>
-            <ChkLabel checked={showCount} onChange={setShowCount} label="# Count" />
-            <ChkLabel checked={showPct} onChange={setShowPct} label="Proportion" />
-          </>
-        )}
-        {dividerAvailable && <ChkLabel checked={divOn} onChange={setDivOn} label="Divider" />}
-        {rulerAvailable && <ChkLabel checked={rulerOn} onChange={setRulerOn} label="Ruler" />}
-      </div>
+      {/* Two labelled clusters of the same pill toggle: what's drawn ("Show") and the
+          interactive measuring tools ("Tools"). */}
+      {(() => {
+        const showLSBtn = bivariate && xNumeric && yNumeric;
+        const anyShow = showStatToggles || showLSBtn || showCatToggles;
+        const anyTool = refAvail || dividerAvailable || rulerAvailable;
+        if (!anyShow && !anyTool) return null;
+        return (
+          <div style={{ display:"flex", gap:"6px 16px", marginBottom:8, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
+            {anyShow && (
+              <ToggleGroup label="Show">
+                {showStatToggles && (<>
+                  <Toggle on={showBox} onChange={setShowBox} label="Boxplot" />
+                  <Toggle on={showMean} onChange={setShowMean} label="△ Mean" />
+                  {bivariate && <Toggle on={showOverall} onChange={setShowOverall} label="┆ Overall mean" />}
+                  <Toggle on={showSD} onChange={setShowSD} label="↔ ±1 SD" />
+                  {((xNumeric && !bivariate) || (bivariate && (xNumeric !== yNumeric))) && <Toggle on={showDensity} onChange={setShowDensity} label="∿ Density" />}
+                </>)}
+                {showLSBtn && <Toggle on={showLS} onChange={setShowLS} label="LS line" />}
+                {showCatToggles && (<>
+                  <Toggle on={showCount} onChange={setShowCount} label="# Count" />
+                  <Toggle on={showPct} onChange={setShowPct} label="Proportion" />
+                </>)}
+              </ToggleGroup>
+            )}
+            {anyTool && (
+              <ToggleGroup label="Tools">
+                {refAvail && <Toggle on={refOn} onChange={setRefOn} label="Ref line" />}
+                {refAvail && <Toggle on={mmOn} onChange={setMmOn} label="Moving mean" />}
+                {dividerAvailable && <Toggle on={divOn} onChange={setDivOn} label="Divider" />}
+                {rulerAvailable && <Toggle on={rulerOn} onChange={setRulerOn} label="Ruler" />}
+              </ToggleGroup>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Divider controls (Phase 6) — the read-outs themselves live on the plot */}
       {showDivider && (
         <div style={{ display:"flex", gap:12, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
           {/* Divider mode: Single (one cut) | Range (a band) | Multi (k cuts → k+1 bins). Switching
               re-seeds the cuts for the new mode and returns to value mode. */}
-          <div style={{ display:"flex", border:"1px solid var(--border-2)", borderRadius:6, overflow:"hidden" }}>
-            {[["single", "Single"], ["range", "↔ Range"], ["multi", "⫴ Multi"]].map(([val, lab]) => (
-              <button key={val} onClick={() => switchDivMode(val)}
-                style={{ padding:"3px 9px", border:"none", borderLeft: val === "single" ? "none" : "1px solid var(--border)",
-                  background: divMode === val ? "#6366f1" : "var(--surface)", color: divMode === val ? "#fff" : "var(--text-2)",
-                  fontSize:12, fontWeight:600, cursor:"pointer" }}>{lab}</button>
-            ))}
-          </div>
+          <Segmented label="Divider mode" value={divMode} onChange={switchDivMode}
+            options={[["single", "Single"], ["range", "↔ Range"], ["multi", "⫴ Multi"]]} />
           {/* Single-divider tail direction: Both (two-sided) | ◂ Left | Right ▸. A tail focuses
               one side (arrow + one proportion → p-value / critical value). Switching framing
               returns to value mode so the % box re-reads the live proportion. */}
           {divSingle && (
-            <div style={{ display:"flex", border:"1px solid var(--border-2)", borderRadius:6, overflow:"hidden" }}>
-              {[["none", "Both"], ["left", "◂ Left"], ["right", "Right ▸"]].map(([val, lab]) => (
-                <button key={val} onClick={() => { setDivDir(val); setDivBy("value"); }}
-                  style={{ padding:"3px 9px", border:"none", borderLeft: val === "none" ? "none" : "1px solid var(--border)",
-                    background: divDir === val ? "#6366f1" : "var(--surface)", color: divDir === val ? "#fff" : "var(--text-2)",
-                    fontSize:12, fontWeight:600, cursor:"pointer" }}>{lab}</button>
-              ))}
-            </div>
+            <Segmented label="Tail" value={divDir} onChange={val => { setDivDir(val); setDivBy("value"); }}
+              options={[["none", "Both"], ["left", "◂ Left"], ["right", "Right ▸"]]} />
           )}
           {/* Range framing: Middle (central band → CI) | Tails (outer regions → two-sided p-value).
               Switching returns to value mode so the % box re-reads the live proportion. */}
           {divRange && (
-            <div style={{ display:"flex", border:"1px solid var(--border-2)", borderRadius:6, overflow:"hidden" }}>
-              {[["middle", "Middle"], ["tails", "Tails"]].map(([val, lab]) => (
-                <button key={val} onClick={() => { setDivBand(val); setDivBy("value"); }}
-                  style={{ padding:"3px 9px", border:"none", borderLeft: val === "middle" ? "none" : "1px solid var(--border)",
-                    background: divBand === val ? "#6366f1" : "var(--surface)", color: divBand === val ? "#fff" : "var(--text-2)",
-                    fontSize:12, fontWeight:600, cursor:"pointer" }}>{lab}</button>
-              ))}
-            </div>
+            <Segmented label="Range framing" value={divBand} onChange={val => { setDivBand(val); setDivBy("value"); }}
+              options={[["middle", "Middle"], ["tails", "Tails"]]} />
           )}
           {effCuts.map((v, i) => (
             <label key={i} style={ctrlLbl}>{divMulti ? i + 1 : divRange ? (i === 0 ? "low" : "high") : "at"}
@@ -1851,8 +1856,10 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
                 onChange={n => setPct(n)} style={{ ...iSm, width:64, marginLeft:4 }} />
             </label>
           )}
-          <ChkLabel checked={divShowCount} onChange={setDivShowCount} label="# Count" />
-          <ChkLabel checked={divShowPct} onChange={setDivShowPct} label="Proportion" />
+          <ToggleGroup label="Label">
+            <Toggle on={divShowCount} onChange={setDivShowCount} label="# Count" />
+            <Toggle on={divShowPct} onChange={setDivShowPct} label="Proportion" />
+          </ToggleGroup>
         </div>
       )}
 
@@ -1891,7 +1898,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
           {measDone && (<>
             <Sel label="Summary" value={measFn} onChange={setMeasFn} options={["sum","mean","median"]} labels={["Sum","Mean","Median"]} />
             <Sel label="Of" value={measOf} onChange={setMeasOf} options={["raw","abs","sq"]} labels={["Residuals","Absolute residuals","Squared residuals"]} />
-            {optAvail && <ChkLabel checked={measOpt} onChange={setMeasOpt} label="Show optimal" />}
+            {optAvail && <Toggle on={measOpt} onChange={setMeasOpt} label="Show optimal" />}
           </>)}
           <button onClick={() => { setSweepSt(null); setSRuler(null); }} style={btnNav} title="Put A and B back where they started">Reset ruler</button>
         </div>
@@ -1907,7 +1914,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
           <label style={ctrlLbl}>width
             <NumInput step="any" min={0} value={mmEff.w} round={4} onChange={n => { if (n > 0) { setMM({ c: mmEff.c, w: n }); setMmSwept(null); } }} style={{ ...iSm, width:72, marginLeft:4 }} />
           </label>
-          <ChkLabel checked={mmTrace} onChange={v => { setMmTrace(v); setMmSwept(null); }} label="Trace" />
+          <Toggle on={mmTrace} onChange={v => { setMmTrace(v); setMmSwept(null); }} label="Trace" />
           <button onClick={() => { setMmWin(null); setMmSwept(null); }} style={btnNav} title="Reset: centred, 1/5 of the x range wide; clears the trace">Reset</button>
         </div>
       )}
@@ -2326,7 +2333,7 @@ function DerivedRow({ row, chips, parse, multi, autoFocus, onCommitText, onRenam
           if (e.key === "Escape") { setText(row.text); e.currentTarget.blur(); }
         }}
         style={{ ...iSm, flex:"1 1 180px", minWidth:140, fontFamily:"ui-monospace, Consolas, monospace",
-          ...(msg ? { border:"1px solid #fca5a5" } : null) }} />
+          ...(msg ? { borderColor:"#fca5a5" } : null) }} />
       <button onClick={() => setMenuOpen(o => !o)} aria-expanded={menuOpen} aria-label="Columns and functions menu"
         title="Insert a column, function or operator"
         style={{ ...btnPlus, fontStyle:"italic", fontWeight:700, color:"var(--accent-ink)", background: menuOpen ? "var(--xsel-cell)" : undefined }}>ƒx</button>

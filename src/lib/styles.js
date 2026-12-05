@@ -1,11 +1,16 @@
 // Shared style constants. Exported from a module so import order can never
 // reintroduce the "const is not hoisted" ordering bug.
 
-const iSm = { padding:"3px 6px", border:"1px solid var(--border-2)", borderRadius:5, fontSize:12, background:"var(--surface-2)", color:"var(--text)" };
+// One control family: every button, pill, input and select is CTL_H tall with the same font,
+// border and fill. Corners carry the meaning — a pill (999) is an on/off setting (ui.jsx Toggle),
+// a soft rectangle (CTL_R) is an action or a field, a dashed border adds to a sampler device.
+const CTL_H = 26, CTL_R = 6;
+const ctl = { height:CTL_H, boxSizing:"border-box", fontFamily:"inherit", fontSize:12, lineHeight:"18px", verticalAlign:"middle" };
+const iSm = { ...ctl, padding:"0 6px", borderWidth:1, borderStyle:"solid", borderColor:"var(--border-2)", borderRadius:CTL_R, background:"var(--surface)", color:"var(--text)" };
 const btnX = { background:"none", border:"none", color:"var(--text-faint)", cursor:"pointer", fontSize:15, padding:"0 2px", lineHeight:1 };
-const btnPlus = { padding:"3px 9px", background:"var(--surface-3)", border:"1.5px dashed var(--border-2)", borderRadius:5, fontSize:12, cursor:"pointer", color:"var(--text-2)" };
+const btnPlus = { ...ctl, padding:"0 10px", background:"var(--surface-3)", borderWidth:1, borderStyle:"dashed", borderColor:"var(--border-2)", borderRadius:CTL_R, cursor:"pointer", color:"var(--text-2)", fontWeight:500 };
 const btnArr = { background:"none", border:"1px solid var(--border)", borderRadius:4, fontSize:12, cursor:"pointer", color:"var(--text-3)", padding:"1px 4px" };
-const btnNav = { padding:"3px 8px", background:"var(--surface-3)", border:"1px solid var(--border-2)", borderRadius:5, fontSize:12, cursor:"pointer", color:"var(--text-2)" };
+const btnNav = { ...ctl, padding:"0 10px", background:"var(--surface)", borderWidth:1, borderStyle:"solid", borderColor:"var(--border-2)", borderRadius:CTL_R, cursor:"pointer", color:"var(--text-2)", fontWeight:500, whiteSpace:"nowrap" };
 const ctrlLbl = { fontSize:12, color:"var(--text-2)", display:"flex", alignItems:"center" };
 
 // Code-panel sections (Task E). Four runnable sections + an integrated program, each
@@ -40,4 +45,4 @@ const SHAPE_PATH = {
   square:   "M4 4 H20 V20 H4 Z",
 };
 
-export { iSm, btnX, btnPlus, btnArr, btnNav, ctrlLbl, CODE_SECTIONS, sectionColor, SHAPE_PATH };
+export { CTL_H, CTL_R, ctl, iSm, btnX, btnPlus, btnArr, btnNav, ctrlLbl, CODE_SECTIONS, sectionColor, SHAPE_PATH };
