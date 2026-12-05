@@ -1022,11 +1022,18 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
   // falls back to inferring from the rows via colKind (its data is a static upload).
   // `detected` keeps that kind; `colInfo` applies the student's as-categories override on
   // top (plain numeric only — a time column keeps its time axis).
+  // A combined-categories column is categorical by construction. Its values are the group
+  // label(s) plus the source's untouched categories, so combining on a numeric source (plotted
+  // as categories) leaves mostly numbers, which colKind would call numeric — dropping the
+  // text label from the axis. The source's `asCat` override is per-header and doesn't carry over.
+  const combinedKey = combine ? headers.filter(h => combine.infoOf(h)).join("\u0001") : "";
   const detected = useMemo(() => {
-    const map = {};
-    headers.forEach(h => { map[h] = (varKinds && varKinds[h]) || colKind(rowsIn, h); });
+    const map = {}, combined = new Set(combinedKey ? combinedKey.split("\u0001") : []);
+    headers.forEach(h => {
+      map[h] = combined.has(h) ? { numeric:false, time:false } : (varKinds && varKinds[h]) || colKind(rowsIn, h);
+    });
     return map;
-  }, [rowsIn, headers, varKinds]);
+  }, [rowsIn, headers, varKinds, combinedKey]);
   const canAsCat = h => !!(detected[h] && detected[h].numeric && !detected[h].time);
   // Binned headers: each value becomes its interval's label (rows keep their _id, so
   // selection still links to the table); `binLevels` lists every interval in order, empty

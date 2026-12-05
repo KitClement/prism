@@ -117,9 +117,12 @@ function colKind(rows, col) {
 // Order category labels: numerically when every label is a finite number (so a numeric
 // column plotted as categories reads 1, 2, …, 10 — not 1, 10, 2), else lexically.
 function sortCats(keys) {
-  return keys.every(k => String(k).trim() !== "" && Number.isFinite(Number(k)))
-    ? [...keys].sort((a, b) => Number(a) - Number(b))
-    : [...keys].sort();
+  const isNum = k => String(k).trim() !== "" && Number.isFinite(Number(k));
+  if (keys.every(isNum)) return [...keys].sort((a, b) => Number(a) - Number(b));
+  // Numbers mixed with text (a combined group "0 or 1 or 2" among 3…29): natural order, so
+  // the numbers still run 3, 4, …, 10 and the group sits where its first number would.
+  if (keys.some(isNum)) return [...keys].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric:true }));
+  return [...keys].sort();
 }
 
 // Collapse a list of categories to the top `limit` by count plus an aggregated
