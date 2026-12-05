@@ -7,7 +7,11 @@ import { validateExpr, lexExpr, aliasFor } from "../lib/expr";
 import { useContainerWidth } from "../lib/hooks";
 import { makeScale, stackDots } from "../lib/scale";
 import { clampVal, snapValue, snapMeasure, regions, binRegions, evenCuts, conservativeBand, clipLine, makeBins, MAX_BINS, movingMean } from "../lib/measure";
-import { Sel, InlineEdit, NumInput, Toggle, Segmented, ToggleGroup, toggleStyle } from "./ui";
+import { Sel, InlineEdit, NumInput, Toggle, Segmented, ToggleGroup, ToolPanel, toggleStyle } from "./ui";
+
+// Each measuring tool's colour: what it draws on the plot, the dot on its toggle, and its
+// ToolPanel's edge — one colour per tool, so a control row reads as belonging to its tool.
+const TOOL_COL = { ref:"var(--purple-ink)", mm:"var(--meter-line)", div:"#6366f1", ruler:"var(--ruler-line)" };
 import { FormulaPanel, FormulaMenu, DERIVED_FN_GROUPS } from "./formulas";
 import { renameInFormula, fmtFormulaVal, combineOps } from "../lib/formula";
 
@@ -1712,7 +1716,10 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     return (
       <button onClick={() => setCombining(on ? null : { axis, h, sel: [], label: null })} aria-pressed={on}
         title={`Combine categories of ${nm(h)} into one group (adds a formula column)`}
-        className="prism-toggle" style={{ ...toggleStyle(on, true), marginLeft:-4 }}>Combine</button>
+        className="prism-toggle" style={{ ...toggleStyle(on, true), marginLeft:-4 }}>
+        {on && <span aria-hidden="true" style={{ display:"inline-block", width:7, height:7, borderRadius:999,
+          background:"var(--accent-ink)", marginRight:5, verticalAlign:"middle", position:"relative", top:-1 }} />}
+        Combine</button>
     );
   };
   const combineRow = (() => {
@@ -1732,10 +1739,8 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     // Same pill as every plot toggle; an already-combined group is marked with a dashed border.
     const chipBtn = (c, picked) => ({ ...toggleStyle(picked), ...(groupOf.has(c) && !picked ? { borderStyle:"dashed", fontWeight:700 } : null) });
     return (
-      <div role="group" aria-label={`Combine categories of ${nm(h)}`}
-        style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginBottom:8, padding:"6px 8px",
-          background:"var(--surface-2)", border:"1px solid var(--border)", borderRadius:8, fontSize:12, color:"var(--text-2)" }}>
-        <span>Pick categories of <b>{nm(h)}</b> to combine:</span>
+      <ToolPanel name={`Combine ${nm(h)}`} color="var(--accent-ink)">
+        <span style={{ color:"var(--text-2)" }}>Pick categories to combine:</span>
         {cats.map(c => {
           const picked = sel.includes(c);
           return <button key={c} className="prism-toggle" aria-pressed={picked} style={chipBtn(c, picked)}
@@ -1754,7 +1759,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
             title={`Split "${g.label}" back into ${g.cats.join(", ")}`}>Separate “{g.label}” ×</button>
         ))}
         <button onClick={() => setCombining(null)} style={btnNav}>Done</button>
-      </div>
+      </ToolPanel>
     );
   })();
 
@@ -1803,19 +1808,51 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
             )}
             {anyTool && (
               <ToggleGroup label="Tools">
-                {refAvail && <Toggle on={refOn} onChange={setRefOn} label="Ref line" />}
-                {refAvail && <Toggle on={mmOn} onChange={setMmOn} label="Moving mean" />}
-                {dividerAvailable && <Toggle on={divOn} onChange={setDivOn} label="Divider" />}
-                {rulerAvailable && <Toggle on={rulerOn} onChange={setRulerOn} label="Ruler" />}
+                {refAvail && <Toggle on={refOn} onChange={setRefOn} label="Ref line" color={TOOL_COL.ref} />}
+                {refAvail && <Toggle on={mmOn} onChange={setMmOn} label="Moving mean" color={TOOL_COL.mm} />}
+                {dividerAvailable && <Toggle on={divOn} onChange={setDivOn} label="Divider" color={TOOL_COL.div} />}
+                {rulerAvailable && <Toggle on={rulerOn} onChange={setRulerOn} label="Ruler" color={TOOL_COL.ruler} />}
               </ToggleGroup>
             )}
           </div>
         );
       })()}
 
+      {/* Reference line — equation inputs, Match LS, Reset */}
+      {showRef && (
+        <ToolPanel name="Ref line" color={TOOL_COL.ref} onClose={() => setRefOn(false)}>
+          <span style={{ color:"var(--purple-ink)", fontWeight:700 }}>ŷ =</span>
+          <label style={ctrlLbl}>slope
+            <NumInput step="any" value={refEff.m} round={4} onChange={setRefSlope} style={{ ...iSm, width:72, marginLeft:4 }} />
+          </label>
+          <label style={ctrlLbl}>intercept
+            <NumInput step="any" value={refEff.yc - refEff.m * refXc} round={4} onChange={setRefIntercept} style={{ ...iSm, width:72, marginLeft:4 }} />
+          </label>
+          {ls && <button onClick={() => setRef({ yc: ls.slope * refXc + ls.intercept, m: ls.slope })} style={btnNav}
+            title="Put the reference line on the least-squares line">Match LS</button>}
+          {ls && <button onClick={() => { const f = lad(); if (f) setRef({ yc: f.slope * refXc + f.intercept, m: f.slope }); }} style={btnNav}
+            title="Put the reference line on the least-absolute-deviations line (the smallest sum of absolute residuals). When several lines tie, it uses their average, which ties too.">Match LAD</button>}
+          <button onClick={() => setRefLine(null)} style={btnNav} title="Reset: flat at the mean of y">Reset</button>
+        </ToolPanel>
+      )}
+
+      {/* Moving mean — window centre/width, trace, reset */}
+      {showMM && (
+        <ToolPanel name="Moving mean" color={TOOL_COL.mm} onClose={() => setMmOn(false)}>
+          <label style={ctrlLbl}>centre
+            <NumInput step="any" value={mmEff.c} round={4} onChange={n => Number.isFinite(n) && setMM({ c: n, w: mmEff.w })} style={{ ...iSm, width:72, marginLeft:4 }} />
+          </label>
+          <label style={ctrlLbl}>width
+            <NumInput step="any" min={0} value={mmEff.w} round={4} onChange={n => { if (n > 0) { setMM({ c: mmEff.c, w: n }); setMmSwept(null); } }} style={{ ...iSm, width:72, marginLeft:4 }} />
+          </label>
+          <Toggle on={mmTrace} onChange={v => { setMmTrace(v); setMmSwept(null); }} label="Trace" />
+          <button onClick={() => { setMmWin(null); setMmSwept(null); }} style={btnNav} title="Reset: centred, 1/5 of the x range wide; clears the trace">Reset</button>
+        </ToolPanel>
+      )}
+
       {/* Divider controls (Phase 6) — the read-outs themselves live on the plot */}
       {showDivider && (
-        <div style={{ display:"flex", gap:12, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
+        <ToolPanel name="Divider" color={TOOL_COL.div} onClose={() => setDivOn(false)}>
           {/* Divider mode: Single (one cut) | Range (a band) | Multi (k cuts → k+1 bins). Switching
               re-seeds the cuts for the new mode and returns to value mode. */}
           <Segmented label="Divider mode" value={divMode} onChange={switchDivMode}
@@ -1867,13 +1904,13 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
             <Toggle on={divShowCount} onChange={setDivShowCount} label="# Count" />
             <Toggle on={divShowPct} onChange={setDivShowPct} label="Proportion" />
           </ToggleGroup>
-        </div>
+        </ToolPanel>
       )}
 
       {/* Ruler controls (Phase 6c) — typed endpoint values stay in sync with the drag;
           each endpoint shows whether it is anchored to a measure or a free value. */}
       {showRuler && (
-        <div style={{ display:"flex", gap:12, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
+        <ToolPanel name="Ruler" color={TOOL_COL.ruler} onClose={() => setRulerOn(false)}>
           {effPts.map((p, i) => (
             <label key={i} style={ctrlLbl}>{i === 0 ? "A" : "B"}
               <NumInput step="any" value={p.value} round={4}
@@ -1883,12 +1920,12 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
             </label>
           ))}
           <span style={{ color:"var(--ruler-text)", fontWeight:700 }}>A − B = {parseFloat((effPts[0].value - effPts[1].value).toFixed(4))}</span>
-        </div>
+        </ToolPanel>
       )}
 
       {/* Ruler — vertical Δy ruler on the scatter (mechanic 2): Measure All + the summary */}
       {showResidRuler && (
-        <div style={{ display:"flex", gap:12, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
+        <ToolPanel name="Ruler" color={TOOL_COL.ruler} onClose={() => setRulerOn(false)}>
           {!sLine && <span style={{ color:"var(--text-3)" }}>Turn on Ref line (or LS Line) to measure residuals.</span>}
           {sLine && (
             // The how-to lives in the tooltip, not inline: an inline hint that vanished on entering
@@ -1908,53 +1945,20 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
             {optAvail && <Toggle on={measOpt} onChange={setMeasOpt} label="Show optimal" />}
           </>)}
           <button onClick={() => { setSweepSt(null); setSRuler(null); }} style={btnNav} title="Put A and B back where they started">Reset ruler</button>
-        </div>
-      )}
-
-      {/* Moving mean — window centre/width, trace, reset */}
-      {showMM && (
-        <div style={{ display:"flex", gap:12, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
-          <span style={{ color:"var(--meter-line)", fontWeight:700 }}>Window</span>
-          <label style={ctrlLbl}>centre
-            <NumInput step="any" value={mmEff.c} round={4} onChange={n => Number.isFinite(n) && setMM({ c: n, w: mmEff.w })} style={{ ...iSm, width:72, marginLeft:4 }} />
-          </label>
-          <label style={ctrlLbl}>width
-            <NumInput step="any" min={0} value={mmEff.w} round={4} onChange={n => { if (n > 0) { setMM({ c: mmEff.c, w: n }); setMmSwept(null); } }} style={{ ...iSm, width:72, marginLeft:4 }} />
-          </label>
-          <Toggle on={mmTrace} onChange={v => { setMmTrace(v); setMmSwept(null); }} label="Trace" />
-          <button onClick={() => { setMmWin(null); setMmSwept(null); }} style={btnNav} title="Reset: centred, 1/5 of the x range wide; clears the trace">Reset</button>
-        </div>
-      )}
-
-      {/* Reference line — equation inputs, Match LS, Reset */}
-      {showRef && (
-        <div style={{ display:"flex", gap:12, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
-          <span style={{ color:"var(--purple-ink)", fontWeight:700 }}>ŷ =</span>
-          <label style={ctrlLbl}>slope
-            <NumInput step="any" value={refEff.m} round={4} onChange={setRefSlope} style={{ ...iSm, width:72, marginLeft:4 }} />
-          </label>
-          <label style={ctrlLbl}>intercept
-            <NumInput step="any" value={refEff.yc - refEff.m * refXc} round={4} onChange={setRefIntercept} style={{ ...iSm, width:72, marginLeft:4 }} />
-          </label>
-          {ls && <button onClick={() => setRef({ yc: ls.slope * refXc + ls.intercept, m: ls.slope })} style={btnNav}
-            title="Put the reference line on the least-squares line">Match LS</button>}
-          {ls && <button onClick={() => { const f = lad(); if (f) setRef({ yc: f.slope * refXc + f.intercept, m: f.slope }); }} style={btnNav}
-            title="Put the reference line on the least-absolute-deviations line (the smallest sum of absolute residuals). When several lines tie, it uses their average, which ties too.">Match LAD</button>}
-          <button onClick={() => setRefLine(null)} style={btnNav} title="Reset: flat at the mean of y">Reset</button>
-        </div>
+        </ToolPanel>
       )}
 
       {/* Ruler — difference of two clicked numbers (mechanic 3, categorical). The read-out
           + ＋ track live ON the connector line over the plot; only a slim hint/clear here. */}
       {showCatRuler && (
-        <div style={{ display:"flex", gap:10, marginBottom:10, flexWrap:"wrap", alignItems:"center", fontSize:12 }}>
+        <ToolPanel name="Ruler" color={TOOL_COL.ruler} onClose={() => setRulerOn(false)}>
           <span style={{ color:"var(--text-3)" }}>
             {catSel.length < 2
               ? "click two numbers on the table to compare them — a connector line shows A − B"
               : "A − B (and ＋ track) are shown on the connector line"}
           </span>
-          {catSel.length > 0 && <button onClick={() => setCatSel([])} style={{ ...btnX, fontSize:12 }}>clear</button>}
-        </div>
+          {catSel.length > 0 && <button type="button" onClick={() => setCatSel([])} style={btnNav} title="Clear the selected numbers">Clear</button>}
+        </ToolPanel>
       )}
 
       {/* Click-to-track hint (suppressed while the cat-difference ruler claims clicks) */}

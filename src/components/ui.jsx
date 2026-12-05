@@ -160,10 +160,38 @@ const toggleStyle = (on, small) => ({
   background: on ? "var(--accent-soft)" : "var(--surface)",
   color: on ? "var(--accent-ink)" : "var(--text-2)",
 });
-function Toggle({ on, onChange, label, title, small, style }) {
+// `color` (a tool toggle): while on, a dot in the tool's colour leads the label — the same
+// colour as the tool's drawing on the plot and its ToolPanel's edge, tying the three together.
+function Toggle({ on, onChange, label, title, small, style, color }) {
   return (
     <button type="button" className="prism-toggle" aria-pressed={!!on} title={title}
-      onClick={() => onChange(!on)} style={{ ...toggleStyle(on, small), ...style }}>{label}</button>
+      onClick={() => onChange(!on)} style={{ ...toggleStyle(on, small), ...style }}>
+      {color && on && <span aria-hidden="true" style={{ display:"inline-block", width:8, height:8, borderRadius:999,
+        background:color, marginRight:6, verticalAlign:"middle", position:"relative", top:-1 }} />}
+      {label}
+    </button>
+  );
+}
+
+// The options row a tool opens under the toggles (Divider, Ruler, Ref line, …). Tinted and
+// edged in the tool's own colour, led by its name, with a × that turns the tool off — so a new
+// row reads as "this belongs to that toggle", not as more general plot controls.
+function ToolPanel({ name, color, onClose, children }) {
+  return (
+    <div role="group" aria-label={`${name} options`}
+      style={{ display:"flex", gap:"8px 12px", marginBottom:8, flexWrap:"wrap", alignItems:"center", fontSize:12,
+        padding:"6px 8px 6px 10px", borderRadius:8,
+        background:`color-mix(in srgb, ${color} 7%, var(--surface))`,
+        borderWidth:"1px 1px 1px 4px", borderStyle:"solid",
+        borderColor:`color-mix(in srgb, ${color} 28%, var(--border))`, borderLeftColor:color }}>
+      <span style={{ fontSize:11, fontWeight:800, color, textTransform:"uppercase", letterSpacing:".04em", whiteSpace:"nowrap" }}>{name}</span>
+      {children}
+      {onClose && (
+        <button type="button" onClick={onClose} aria-label={`Close ${name}`} title={`Turn off ${name}`}
+          style={{ marginLeft:"auto", width:22, height:22, padding:0, border:"none", borderRadius:999, background:"transparent",
+            color:"var(--text-3)", fontSize:15, lineHeight:"22px", cursor:"pointer" }}>×</button>
+      )}
+    </div>
   );
 }
 
@@ -200,4 +228,4 @@ function ToggleGroup({ label, children }) {
   );
 }
 
-export { Sel, InlineEdit, ReplacementToggle, FillFromData, RangeInput, NumInput, Toggle, Segmented, ToggleGroup, toggleStyle };
+export { Sel, InlineEdit, ReplacementToggle, FillFromData, RangeInput, NumInput, Toggle, Segmented, ToggleGroup, ToolPanel, toggleStyle };
