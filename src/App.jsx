@@ -914,7 +914,12 @@ export default function App() {
     // invalidation (dropInvalid) rather than a parallel validator (Trap E). applyConfig already
     // set the rekeyed stats; refine that same list against the restored pipeline's live columns.
     const rekeyed = rekeyStats(Array.isArray(session.trackedStats) ? session.trackedStats : [], idMap);
-    setTrackedStats(dropInvalid(rekeyed, pipelineColumns(stages).map(c => c.id)));
+    // Live columns = the restored stages PLUS the restored formula columns ("ƒ:"+id), exactly as the
+    // edit paths build `liveIds`. Omitting the formulas dropped every stat that reads one (e.g. a
+    // count conditioned on the auto Join), so a reopened file showed an empty Collect section even
+    // though its collected rows were restored.
+    const restoredFormulaKeys = identity ? (session.sampleFormulas || []).map(f => "ƒ:" + f.id) : [];
+    setTrackedStats(dropInvalid(rekeyed, [...pipelineColumns(stages).map(c => c.id), ...restoredFormulaKeys]));
 
     setDataset(session.dataset || null);
     setSampleData(identity ? session.sampleData : []);
