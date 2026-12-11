@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { iSm, btnX, btnPlus, btnArr } from "../lib/styles";
 import { COLORS, clamp, uid, nextItemLabel } from "../lib/util";
 import { InlineEdit, FillFromData, ReplacementToggle, RangeInput, NumInput } from "./ui";
+import { useContainerWidth } from "../lib/hooks";
 import { mkSpinner, mkStacks, mkMixer, convertDevice, stageOutcomes } from "../lib/sampling";
 
 // ── Animation level-of-detail cap ──────────────────────────────────────────────
@@ -345,6 +346,35 @@ function SpinnerDevice({ device, onChange, animState, onSpinReady }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
+// DEVICE FRAME — the container's top shows the replacement setting (TinkerPlots' cue)
+// ══════════════════════════════════════════════════════════════════════════════
+// Closed top = with replacement (draws go back in); open top with rims
+// flaring outward = without replacement (reach in and take items out). The top border only
+// changes colour (transparent when open), so the inner box's geometry — and the mixer's ball
+// physics, sized off BOWL_W/BOWL_H — is identical in both modes.
+const FRAME_C = "#a5b4fc", FRAME_W = 2.5;
+function DeviceFrame({ open, style, children }) {
+  const deco = { position:"absolute", pointerEvents:"none", transition:"opacity 0.2s" };
+  return (
+    <div style={{ position:"relative", paddingTop:8 }}>
+      <div title={open ? "Open top: each draw is taken out (without replacement)"
+          : "Closed top: each draw is put back (with replacement)"}
+        style={{ position:"relative", borderRadius:6, boxSizing:"border-box",
+          border:`${FRAME_W}px solid ${FRAME_C}`, borderTopColor: open ? "transparent" : FRAME_C,
+          transition:"border-top-color 0.2s", ...style }}>
+        {children}
+      </div>
+      {/* Rim lips flaring outward (open) */}
+      {[0, 1].map(s => (
+        <div key={s} aria-hidden="true" data-frame="lip" style={{ ...deco, opacity: open ? 1 : 0,
+          top:4, [s ? "right" : "left"]:-3, width:10, height:FRAME_W, background:FRAME_C, borderRadius:2,
+          transform:`rotate(${s ? 45 : -45}deg)`, transformOrigin: s ? "left center" : "right center" }} />
+      ))}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
 // STACKS COMPONENT
 // ══════════════════════════════════════════════════════════════════════════════
 function StacksDevice({ device, onChange, animState, dataset }) {
@@ -413,7 +443,10 @@ function StacksDevice({ device, onChange, animState, dataset }) {
   // proportional "stripe" merge (each category contributes a colored band).
   const cardMode = totalUnits <= 80;
 
-  const LAYER_W = 230;
+  // The shuffle layers fill the frame's inner width (measured), so the animation stays inside
+  // the container on a narrow card.
+  const layerRef = useRef(null);
+  const LAYER_W = useContainerWidth(layerRef, 120, 230);
   const nCols = Math.max(device.items.length, 1);
   const colW = LAYER_W / nCols;
   const cardW = Math.max(10, Math.min(colW - 6, 48));
@@ -497,6 +530,8 @@ function StacksDevice({ device, onChange, animState, dataset }) {
 
   return (
     <div>
+      <DeviceFrame open={device.withReplacement === false} style={{ padding:"4px 4px 2px" }}>
+      <div ref={layerRef}>
       {useCardLayer ? (
         // ── Absolutely-positioned card layer: cards fly home ↔ merged deck ──
         <div style={{ position:"relative", width:LAYER_W, height: BAR_MAX_H + 20, margin:"0 auto" }}>
@@ -606,7 +641,9 @@ function StacksDevice({ device, onChange, animState, dataset }) {
         })}
       </div>
       )}
-      <div style={{ fontSize:12, color:"var(--text-faint)", textAlign:"center", marginBottom:6 }}>drag · total: {total}</div>
+      </div>
+      </DeviceFrame>
+      <div style={{ fontSize:12, color:"var(--text-faint)", textAlign:"center", margin:"2px 0 6px" }}>drag · total: {total}</div>
       <div style={{ display:"flex", flexDirection:"column", gap:3, maxHeight:110, overflowY:"auto" }}>
         {device.items.map((it, i) => (
           <div key={it.id} style={{ display:"flex", alignItems:"center", gap:3 }}>
@@ -828,10 +865,10 @@ function MixerDevice({ device, onChange, animState, dataset, casesEligible }) {
 
   return (
     <div>
-      <div style={{ position:"relative", width:BOWL_W, height:BOWL_H, margin:"0 auto 4px",
-        background:"linear-gradient(180deg,#eef2ff 0%,#e0e7ff 100%)",
-        borderRadius:6,
-        border:"2.5px solid #a5b4fc", overflow:"hidden" }}>
+      <div style={{ width:BOWL_W + 2 * FRAME_W, margin:"0 auto 4px" }}>
+      <DeviceFrame open={device.withReplacement === false}
+        style={{ width:BOWL_W, height:BOWL_H, boxSizing:"content-box",
+          background:"linear-gradient(180deg,#eef2ff 0%,#e0e7ff 100%)", overflow:"hidden" }}>
         {/* Notch slot at top-center — visible when animating */}
         {(animState && (animState.bouncing || animState.surfaceIdx != null)) && (
           <div style={{
@@ -917,6 +954,7 @@ function MixerDevice({ device, onChange, animState, dataset, casesEligible }) {
           );
           });
         })()}
+      </DeviceFrame>
       </div>
       <div style={{ fontSize:12, color:"var(--text-faint)", textAlign:"center", marginBottom:4 }}>
         {rs ? `${totalBalls} case${totalBalls !== 1 ? "s" : ""}` : `${totalBalls} ball${totalBalls !== 1 ? "s" : ""}`}

@@ -36,22 +36,24 @@ function InlineEdit({ value, onChange, style = {} }) {
   );
 }
 
-// With/without replacement: a dashed device button (matching "+ category" / "Fill from data")
-// whose text names the current mode; a click flips it. `fixed` (the spinner, which is always
-// with replacement) shows the same button disabled.
+// With/without replacement: a dropdown (styled like "Fill from data") that shows the current
+// mode and offers both — a toggle button left it unclear whether its label was the current
+// mode or the one a click would switch to. `fixed` (the spinner, which is always with
+// replacement) shows the same control disabled.
 function ReplacementToggle({ device, onChange, fixed }) {
   const withR = fixed || device.withReplacement !== false;
   return (
     <div style={{ display:"flex", marginTop:6 }}>
-      <button type="button" disabled={fixed} aria-pressed={fixed ? undefined : withR}
-        onClick={fixed ? undefined : () => onChange({ ...device, withReplacement: !withR })}
+      <select value={withR ? "with" : "without"} disabled={fixed} aria-label="Replacement"
+        onChange={fixed ? undefined : e => onChange({ ...device, withReplacement: e.target.value === "with" })}
         title={fixed ? "A spinner always samples with replacement"
-          : withR ? "Each draw is put back before the next — click to sample without replacement"
-          : "Each draw is removed before the next — click to sample with replacement"}
-        style={{ ...btnPlus, fontFamily:"inherit",
+          : withR ? "With replacement: each draw is put back before the next (closed top)"
+          : "Without replacement: each draw is taken out before the next (open top)"}
+        style={{ ...btnPlus, fontFamily:"inherit", cursor:"pointer",
           ...(fixed ? { color:"var(--text-faint)", background:"var(--surface-2)", borderColor:"var(--border)", cursor:"not-allowed" } : null) }}>
-        {withR ? "↻ With replacement" : "→ Without replacement"}
-      </button>
+        <option value="with">↻ With replacement</option>
+        {!fixed && <option value="without">→ Without replacement</option>}
+      </select>
     </div>
   );
 }

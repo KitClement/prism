@@ -488,6 +488,11 @@ These were the source of real bugs during development. Preserve them.
   surface phase, starving the sink transition at large n. Both are fixed by the home-relative
   offsets + the surface-phase pause. Phase split is 0.5 bounce / 0.35 surface / 0.15 settle so
   the pick lands and visibly rests at the notch before the result badge shows.
+- **Replacement cue** (TinkerPlots-style): Stacks and Mixer contents sit in a `DeviceFrame`
+  (`devices.jsx`) whose top shows the setting — **closed top = with replacement**, **open
+  top with outward rims = without**. Only the top border's colour changes, so the box geometry (and
+  the mixer's ball physics) is the same in both modes. The setting itself is a dropdown
+  (`ReplacementToggle` in `ui.jsx`, a `<select>`; disabled for the spinner).
 - Devices are locked (non-editable, transparent overlay) during sampling.
 
 ## Animation speed
