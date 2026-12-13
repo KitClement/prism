@@ -49,6 +49,10 @@ dependency-light and self-contained (no chart lib, no state lib).
     emits `.values`: a group stat reads `sample.loc[sample["g"] == val, "v"]` (both paths), and
     when the compact path needs the per-sample `sample` frame (a group or regression stat) each
     device draw chains `.reset_index(drop=True)` so the separately drawn Series align row-for-row.
+    Stat result names (`statId`) are `<fn>_<variable>[_<target>][_<group>]` (`mean_Die`,
+    `prop_Die_6`, `mean_Score_A`). Target/group are **suffixes**, so they don't get `safeName`'s
+    leading-digit `v` (only stand-alone names like stage vars need it), and App's `""` defaults
+    for absent `target`/`condVar` add no suffix — both once produced a stray `_v` (`mean_Die_v`).
   - `scale.js` — `makeScale` (axis scale builder) + `stackDots` (tallest-column dot
     stacking). Shared by every plot.
   - `expr.js` — derived-statistic engine: `lexExpr`/`evalExpr`/`validateExpr`,

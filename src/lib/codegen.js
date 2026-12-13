@@ -113,9 +113,14 @@ function csvFile(cfg) {
 const plainStats = cfg => (cfg.trackedStats || []).filter(s => s && s.kind !== "derived" && s.fn);
 // A readable, valid identifier for one statistic (its column in the collect table). A group stat
 // (condVar) appends its group value, so two group means read `mean_value_A` / `mean_value_B`.
+// Target / group values are name *suffixes*, never a name's start, so they skip safeName's
+// leading-digit `v` (a die's 6 → `prop_Die_6`, not `prop_Die_v6`). App defaults absent fields
+// to "" (not null), so an empty target / condVar means "none" — it must not add a suffix.
+const present = x => x != null && x !== "";
+const suffix = raw => "_" + String(raw).replace(/[^A-Za-z0-9_]/g, "_");
 function statId(s, names) {
-  const v = names[s.variable] || "x", t = s.target != null ? "_" + safeName(s.target) : "";
-  const g = s.condVar != null ? "_" + safeName(s.condVal) : "";
+  const v = names[s.variable] || "x", t = present(s.target) ? suffix(s.target) : "";
+  const g = present(s.condVar) && present(s.condVal) ? suffix(s.condVal) : "";
   const base = (() => {
     switch (s.fn) {
       case "mean": return `mean_${v}`;
