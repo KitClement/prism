@@ -78,6 +78,12 @@ const defDevice = st => (st.branches.find(b => b.condVar === null) || st.branche
 // its weights are fractional pct, applied at draw time, and it's always with replacement.
 const isPool = dev => dev && (dev.type === "stacks" || dev.type === "mixer");
 
+// A section's line array: `push(text)` tags each line { text, section } with the array's own
+// section; `push(text, sec)` overrides it — so a draw / statistic line inside the For-loop can carry
+// its true section (★ sampler / ● single) for the integrated gutter, even though it lives in the
+// green ▲ collect array. Module-level so every generator (compact, split, row-sample) shares it.
+const mk = section => { const a = []; a.push = (t, sec) => Array.prototype.push.call(a, { text: t, section: sec || section }); return a; };
+
 // ─── CSV-sourced devices (Fill-from-data) ─────────────────────────────────────
 // A device filled from an uploaded CSV column carries `source = { dataset, var }`. Codegen
 // then reads the file (read.csv / pd.read_csv) and samples that column instead of inlining a
@@ -708,7 +714,6 @@ function genCompact(cfg, names, lang, plan = null) {
   const stats = withIds(plainStats(cfg), names);
   const allF = shownFormulas(plan, stats), loopF = formulasFor(plan, stats);
   const dcols = derivedCols(cfg, stats);   // derived columns to add to the collect table
-  const mk = section => { const a = []; a.push = t => Array.prototype.push.call(a, { text: t, section }); return a; };
   const first = stats[0];
 
   if (lang === "r") {
@@ -968,10 +973,6 @@ function genSplit(cfg, names, lang, plan = null) {
   const needsSm = stats.some(({ s }) => s.fn === "slope" || s.fn === "intercept");
   const first = stats[0];
   const allF = shownFormulas(plan, stats), loopF = formulasFor(plan, stats);
-  // `push(text)` tags the line with the array's own section; `push(text, sec)` overrides it — so a
-  // draw / statistic line inside the For-loop can carry its true section (★ sampler / ● single) for
-  // the integrated gutter, even though it lives in the green ▲ collect array.
-  const mk = section => { const a = []; a.push = (t, sec) => Array.prototype.push.call(a, { text: t, section: sec || section }); return a; };
 
   if (lang === "r") {
     const sampler = mk("sampler");

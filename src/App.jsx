@@ -1015,8 +1015,18 @@ export default function App() {
   // toggle is off so each `CodeBeside` falls back to a no-layout-cost full-width tool. Each
   // section is placed next to the tool it mirrors (sampler / sample-results / collect-table /
   // collect-plot); the generators read the same specs the UI uses (see lib/codegen.js).
+  // A codegen bug must never take the app down: this runs during render with no error boundary,
+  // so a throw would unmount everything (a blank page). On failure, log it and show no code.
   const code = useMemo(
-    () => (codeLang === "off" ? null : generateCode({ pipeline, sampleSize, runMode, stopRule, trackedStats, collectedCount: collectRows.length, divider: dividerState, overlays: overlayState, hidden: concealed, formulas: sampleApplied.results }, codeLang)),
+    () => {
+      if (codeLang === "off") return null;
+      try {
+        return generateCode({ pipeline, sampleSize, runMode, stopRule, trackedStats, collectedCount: collectRows.length, divider: dividerState, overlays: overlayState, hidden: concealed, formulas: sampleApplied.results }, codeLang);
+      } catch (err) {
+        console.error("Code generation failed", err);
+        return null;
+      }
+    },
     [codeLang, pipeline, sampleSize, runMode, stopRule, trackedStats, collectRows.length, dividerState, overlayState, concealed, sampleApplied.results]
   );
 
