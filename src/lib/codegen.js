@@ -321,12 +321,12 @@ function derivedCols(cfg, plainWithIds) {
 }
 // The collect-section lines defining those derived columns, using the section's own `vecRef` so each
 // is written exactly where inference later reads it (Python `samp_dist["d"] = …`, R compact bare
-// `d <- …`, R split `dist$d <- …`). `dcols.byId` resolves each operand's original id to its emitted
+// `d = …`, R split `dist$d = …`). `dcols.byId` resolves each operand's original id to its emitted
 // reference. Empty when there are no emittable derived columns.
 function derivedCollectLines(dcols, vecRef, lang) {
   return dcols.cols.map(({ s, id }) => {
     const expr = derivedExprCode(s.tokens, oid => vecRef(dcols.byId.get(oid)), lang);
-    return `${vecRef(id)}${lang === "r" ? " <- " : " = "}${expr}   # derived column`;
+    return `${vecRef(id)} = ${expr}   # derived column`;
   });
 }
 // True when any emittable derived column uses a numpy function (abs/sqrt/round/log/exp) in Python — so the caller
@@ -437,20 +437,20 @@ function drawVec(col, dev, lang, resetIndex = false) {
   const ri = resetIndex ? ".reset_index(drop=True)" : "";
   const src = devSource(dev);
   if (src) { const rep = dev.withReplacement !== false; return lang === "r"
-    ? `${col} <- sample(${srcCol(src, "df", "r")}, n${rep ? ", replace = TRUE" : ""})`
+    ? `${col} = sample(${srcCol(src, "df", "r")}, n${rep ? ", replace = TRUE" : ""})`
     : `${col} = ${srcCol(src, "df", "py")}.sample(n, replace=${rep ? "True" : "False"})${ri}`; }
   const { labels, weights, uniform, replace } = outcomeSpec(dev);
   const pool = isPool(dev), allOnes = weights.every(w => w === 1);
-  if (!labels.length) return lang === "r" ? `${col} <- NA` : `${col} = pop_${col}[${key(col)}].sample(n, replace=True)${ri}`;
+  if (!labels.length) return lang === "r" ? `${col} = NA` : `${col} = pop_${col}[${key(col)}].sample(n, replace=True)${ri}`;
   if (lang === "r") {
-    if (labels.length === 1) return `${col} <- rep(${lit(labels[0])}, n)`;   // avoids R's sample(c(5),n) 1:5 trap, valid WR & WoR
+    if (labels.length === 1) return `${col} = rep(${lit(labels[0])}, n)`;   // avoids R's sample(c(5),n) 1:5 trap, valid WR & WoR
     if (pool) {
       // Expanded finite pool: with-/without-replacement is only the `replace` flag (no prob).
       const popExpr = allOnes ? vec(labels, "r") : `rep(${vec(labels, "r")}, c(${weights.join(", ")}))`;
-      return `${col} <- sample(${popExpr}, n${replace ? ", replace = TRUE" : ""})`;
+      return `${col} = sample(${popExpr}, n${replace ? ", replace = TRUE" : ""})`;
     }
     const prob = uniform ? "" : `, prob = c(${weights.join(", ")})`;   // spinner: weighted, always WR
-    return `${col} <- sample(${vec(labels, "r")}, n, replace = TRUE${prob})`;
+    return `${col} = sample(${vec(labels, "r")}, n, replace = TRUE${prob})`;
   }
   if (pool) return `${col} = pop_${col}[${key(col)}].sample(n, replace=${replace ? "True" : "False"})${ri}`;
   const w = uniform ? "" : `, weights=[${weights.join(", ")}]`;   // spinner: weighted, always WR
@@ -552,7 +552,7 @@ function vStat(s, v, lang) {
 // ║  FORMULAS — Sample Results formulas (lib/formula.js ASTs) as R / Python          ║
 // ╚══════════════════════════════════════════════════════════════════════════════╝
 // cfg.formulas = the applied results ({ id, name, kind:"column"|"summary"|"error", ast, key }).
-// A COLUMN formula becomes a vector assignment, a SUMMARY a scalar (`sd_x <- sd(x)`), exactly as
+// A COLUMN formula becomes a vector assignment, a SUMMARY a scalar (`sd_x = sd(x)`), exactly as
 // a student would write it. References resolve the way the engine does (stage name, then formula
 // name, then case-insensitively). Blank-cell handling (the engine skips blanks) isn't reproduced —
 // drawn samples have none.
@@ -699,13 +699,13 @@ function formulaExpr(ast, plan, lang, frame) {
   };
   return go(ast)[0];
 }
-// Assignment lines for formulas `fs`, at indent `ind`. Column → R `x <- …` / `df$x <- …`,
+// Assignment lines for formulas `fs`, at indent `ind`. Column → R `x = …` / `df$x = …`,
 // Python `x = …` / `sample["x"] = …`; summary → a plain scalar assignment.
 function formulaLines(fs, plan, lang, frame, ind = "") {
   return fs.map(f => {
     const id = plan.resolve(f.name).id, e = formulaExpr(f.ast, plan, lang, frame);
     const lhs = f.kind === "column" && frame ? (lang === "r" ? `${frame}$${id}` : `${frame}[${key(id)}]`) : id;
-    return `${ind}${lhs} ${lang === "r" ? "<-" : "="} ${e}`;
+    return `${ind}${lhs} = ${e}`;
   });
 }
 const formulasNeedNp = (fs, plan) => fs.some(f => formulaExpr(f.ast, plan, "py", null).includes("np."));
@@ -719,24 +719,24 @@ function genCompact(cfg, names, lang, plan = null) {
   if (lang === "r") {
     const sampler = mk("sampler");
     sampler.push("# Sampler — draw one sample of n from each device");
-    if (anySource(cfg)) sampler.push(`df <- read.csv(${JSON.stringify(csvFile(cfg))})`);
-    sampler.push(`n <- ${cfg.sampleSize}`);
+    if (anySource(cfg)) sampler.push(`df = read.csv(${JSON.stringify(csvFile(cfg))})`);
+    sampler.push(`n = ${cfg.sampleSize}`);
     cfg.pipeline.forEach(st => sampler.push(drawVec(names[st.id], defDevice(st), "r")));
 
     const single = mk("single");
     if (allF.length) { single.push("# Formulas (this sample)"); formulaLines(allF, plan, "r", null).forEach(t => single.push(t)); }
     if (!stats.length) single.push("# Enable a statistic (click a value on the plot) to compute it here");
-    else { single.push("# One value per enabled statistic (this sample)"); stats.forEach(({ s, id }) => single.push(`${id} <- ${compactStatExpr(s, names)}`)); }
+    else { single.push("# One value per enabled statistic (this sample)"); stats.forEach(({ s, id }) => single.push(`${id} = ${compactStatExpr(s, names)}`)); }
 
     const collect = mk("collect");
     if (!stats.length) collect.push("# Enable a statistic to collect its sampling distribution");
     else {
-      collect.push(`N <- ${collectN(cfg)}${collectNote(cfg)}`);
-      stats.forEach(({ id }) => collect.push(`${id} <- numeric(N)`));
+      collect.push(`N = ${collectN(cfg)}${collectNote(cfg)}`);
+      stats.forEach(({ id }) => collect.push(`${id} = numeric(N)`));
       collect.push("for (i in 1:N) {");
       cfg.pipeline.forEach(st => collect.push("  " + drawVec(names[st.id], defDevice(st), "r")));
       formulaLines(loopF, plan, "r", null, "  ").forEach(t => collect.push(t));
-      stats.forEach(({ s, id }) => collect.push(`  ${id}[i] <- ${compactStatExpr(s, names)}`));
+      stats.forEach(({ s, id }) => collect.push(`  ${id}[i] = ${compactStatExpr(s, names)}`));
       collect.push("}");
       derivedCollectLines(dcols, e => e, "r").forEach(t => collect.push(t));
     }
@@ -835,7 +835,7 @@ function deviceDraw(dev, lang, pools) {
     // Draw one unit from the finite pool and remove it (without replacement, within this sample).
     // An exhausted pool yields "" — matching the tool, where an empty without-replacement device
     // returns an empty string (drawStacks/drawMixer → null) rather than erroring.
-    if (lang === "r") return `if (length(${poolName}) > 0) { i <- sample(length(${poolName}), 1); v <- ${poolName}[i]; ${poolName} <<- ${poolName}[-i]; v } else ""`;
+    if (lang === "r") return `if (length(${poolName}) > 0) { i = sample(length(${poolName}), 1); v = ${poolName}[i]; ${poolName} <<- ${poolName}[-i]; v } else ""`;
     const pk = `pools[${key(poolName)}]`;
     return `(${pk}.pop(random.randrange(len(${pk}))) if ${pk} else "")`;
   }
@@ -853,13 +853,13 @@ function stageBlock(stage, names, lang, pools) {
   const conds = stage.branches.filter(b => b.condVar !== null);
   const def = stage.branches.find(b => b.condVar === null) || stage.branches[0];
   if (!conds.length) {
-    return [lang === "r" ? `  ${name} <- ${deviceDraw(def.device, "r", pools)}` : `    ${name} = ${deviceDraw(def.device, "py", pools)}`];
+    return [lang === "r" ? `  ${name} = ${deviceDraw(def.device, "r", pools)}` : `    ${name} = ${deviceDraw(def.device, "py", pools)}`];
   }
   if (lang === "r") {
     const out = [];
     conds.forEach((b, i) => {
       const head = i === 0 ? "if" : "} else if";
-      out.push(`  ${i === 0 ? name + " <- " : ""}${head} (${names[b.condVar]} == ${lit(b.condVal)}) {`);
+      out.push(`  ${i === 0 ? name + " = " : ""}${head} (${names[b.condVar]} == ${lit(b.condVal)}) {`);
       out.push(`    ${deviceDraw(b.device, "r", pools)}`);
     });
     out.push(`  } else {`);
@@ -938,7 +938,7 @@ function pyStatExpr(s, v, v2, D) {
 // One stat as a value expression over R data-frame `D` — group stats subset it in a block.
 function rStatValue(s, names, D = "df") {
   const v = names[s.variable], v2 = names[s.variable2];
-  if (s.condVar) return `{ sub <- ${D}[${D}$${names[s.condVar]} == ${lit(s.condVal)}, , drop = FALSE]; ${rStatExpr(s, v, v2, "sub")} }`;
+  if (s.condVar) return `{ sub = ${D}[${D}$${names[s.condVar]} == ${lit(s.condVal)}, , drop = FALSE]; ${rStatExpr(s, v, v2, "sub")} }`;
   return rStatExpr(s, v, v2, D);
 }
 // Per-stat assignment line(s) over Python data-frame `D`, at indent `ind`. `target(expr)` wraps
@@ -965,7 +965,7 @@ function genSplit(cfg, names, lang, plan = null) {
   // Pool template: a CSV-sourced WoR device draws from its data column (`pop$var`); a literal one
   // from its expanded counts. Every WoR device is now pool-backed, so there's no with-replacement
   // caveat anymore (sourced WoR used to be flagged-but-approximated).
-  const tmplR = p => `${p.name}_template <- ` + (p.source ? srcCol(p.source, "pop", "r") : (p.weights.every(w => w === 1) ? vec(p.labels, "r") : `rep(${vec(p.labels, "r")}, c(${p.weights.join(", ")}))`));
+  const tmplR = p => `${p.name}_template = ` + (p.source ? srcCol(p.source, "pop", "r") : (p.weights.every(w => w === 1) ? vec(p.labels, "r") : `rep(${vec(p.labels, "r")}, c(${p.weights.join(", ")}))`));
   const tmplPy = p => `${p.name}_template = list(` + (p.source ? srcCol(p.source, "df", "py") : (p.weights.every(w => w === 1) ? vec(p.labels, "py") : `np.repeat(${vec(p.labels, "py")}, [${p.weights.join(", ")}])`)) + ")";
   const poolInitPy = `pools = {${pools.map(p => `${key(p.name)}: list(${p.name}_template)`).join(", ")}}`;
   const stats = withIds(plainStats(cfg), names);
@@ -977,25 +977,25 @@ function genSplit(cfg, names, lang, plan = null) {
   if (lang === "r") {
     const sampler = mk("sampler");
     sampler.push("# Sampler — draw one row through the pipeline");
-    if (anySource(cfg)) sampler.push(`pop <- read.csv(${JSON.stringify(csvFile(cfg))})`);
+    if (anySource(cfg)) sampler.push(`pop = read.csv(${JSON.stringify(csvFile(cfg))})`);
     if (hasPools) {
       sampler.push("# Without-replacement pools — reset per sample, then drawn with removal");
       if (until) sampler.push("# (a pool can empty before the stop rule holds; the safety cap bounds the draws)");
       pools.forEach(p => sampler.push(tmplR(p)));
     }
-    sampler.push("draw_one <- function() {");
+    sampler.push("draw_one = function() {");
     pipeline.forEach(st => stageBlock(st, names, "r", poolMap).forEach(t => sampler.push(t)));
     sampler.push("  data.frame(" + pipeline.map(st => `${names[st.id]} = ${names[st.id]}`).join(", ") + ", stringsAsFactors = FALSE)");
     sampler.push("}");
     sampler.push("");
     if (until) {
       sampler.push("# Draw rows until the stop rule holds (n varies), capped at max_draws");
-      sampler.push("draw_sample <- function(max_draws) {");
+      sampler.push("draw_sample = function(max_draws) {");
       pools.forEach(p => sampler.push(`  ${p.name} <<- ${p.name}_template`));
-      sampler.push("  rows <- list()");
+      sampler.push("  rows = list()");
       sampler.push("  repeat {");
-      sampler.push("    rows[[length(rows) + 1]] <- draw_one()");
-      sampler.push("    df <- do.call(rbind, rows)");
+      sampler.push("    rows[[length(rows) + 1]] = draw_one()");
+      sampler.push("    df = do.call(rbind, rows)");
       sampler.push(`    if (${stopPredicate(stopRule, names, "df", "r")}) break`);
       sampler.push("    if (length(rows) >= max_draws) break");
       sampler.push("  }");
@@ -1004,37 +1004,37 @@ function genSplit(cfg, names, lang, plan = null) {
     } else {
       sampler.push("# A sample = n rows drawn through the pipeline");
       if (hasPools) {
-        sampler.push("draw_sample <- function(n) {");
+        sampler.push("draw_sample = function(n) {");
         pools.forEach(p => sampler.push(`  ${p.name} <<- ${p.name}_template`));
         sampler.push("  do.call(rbind, lapply(seq_len(n), function(i) draw_one()))");
         sampler.push("}");
       } else {
-        sampler.push("draw_sample <- function(n) do.call(rbind, lapply(seq_len(n), function(i) draw_one()))");
+        sampler.push("draw_sample = function(n) do.call(rbind, lapply(seq_len(n), function(i) draw_one()))");
       }
     }
     sampler.push("");
-    sampler.push(`${cap} <- ${sampleSize}` + (until ? "   # safety cap (max draws)" : "   # sample size"));
+    sampler.push(`${cap} = ${sampleSize}` + (until ? "   # safety cap (max draws)" : "   # sample size"));
 
     const single = mk("single");
     if (stats.length || allF.length) {
       single.push(stats.length ? "# Draw one sample, then one value per enabled statistic" : "# Draw one sample");
-      single.push(`df <- draw_sample(${cap})`);
+      single.push(`df = draw_sample(${cap})`);
       if (allF.length) { single.push("# Formulas (this sample)"); formulaLines(allF, plan, "r", "df").forEach(t => single.push(t)); }
     }
     if (!stats.length) single.push("# Enable a statistic (click a value on the plot) to compute it here");
-    else stats.forEach(({ s, id }) => single.push(`${id} <- ${rStatValue(s, names)}`));
+    else stats.forEach(({ s, id }) => single.push(`${id} = ${rStatValue(s, names)}`));
 
     const collect = mk("collect");
     if (!stats.length) collect.push("# Enable a statistic to collect its sampling distribution");
     else {
-      collect.push(`N <- ${collectN(cfg)}${collectNote(cfg)}`);
-      stats.forEach(({ id }) => collect.push(`${id} <- numeric(N)`));
+      collect.push(`N = ${collectN(cfg)}${collectNote(cfg)}`);
+      stats.forEach(({ id }) => collect.push(`${id} = numeric(N)`));
       collect.push("for (i in 1:N) {");
-      collect.push(`  df <- draw_sample(${cap})`, "sampler");
+      collect.push(`  df = draw_sample(${cap})`, "sampler");
       formulaLines(loopF, plan, "r", "df", "  ").forEach(t => collect.push(t, "single"));
-      stats.forEach(({ s, id }) => collect.push(`  ${id}[i] <- ${rStatValue(s, names)}`, "single"));
+      stats.forEach(({ s, id }) => collect.push(`  ${id}[i] = ${rStatValue(s, names)}`, "single"));
       collect.push("}");
-      collect.push(`dist <- data.frame(${stats.map(({ id }) => id).join(", ")})`);
+      collect.push(`dist = data.frame(${stats.map(({ id }) => id).join(", ")})`);
       derivedCollectLines(dcols, e => `dist$${e}`, "r").forEach(t => collect.push(t));
     }
 
@@ -1160,18 +1160,18 @@ function genIntegrated(cfg, names, lang, plan = null) {
     const needsFrame = compactNeedsFrame(stats), resetIdx = needsFrame || loopF.length > 0;
     if (lang === "py") { push("import pandas as pd", "sampler"); if (compactNeedsNp(cfg) || derivedNeedsNp(dcols) || formulasNeedNp(loopF, plan)) push("import numpy as np", "sampler"); if (compactNeedsSm(stats)) push("import statsmodels.formula.api as smf", "sampler"); push("", "sampler"); }
     push("# Set up the sampler", "sampler");
-    if (anySource(cfg)) push(lang === "r" ? `df <- read.csv(${JSON.stringify(csvFile(cfg))})` : `df = pd.read_csv(${JSON.stringify(csvFile(cfg))})`, "sampler");
-    push(lang === "r" ? `n <- ${cfg.sampleSize}` : `n = ${cfg.sampleSize}`, "sampler");
+    if (anySource(cfg)) push(lang === "r" ? `df = read.csv(${JSON.stringify(csvFile(cfg))})` : `df = pd.read_csv(${JSON.stringify(csvFile(cfg))})`, "sampler");
+    push(lang === "r" ? `n = ${cfg.sampleSize}` : `n = ${cfg.sampleSize}`, "sampler");
     if (lang === "py") cfg.pipeline.forEach(st => { const pd = popDefPy(names[st.id], defDevice(st)); if (pd) push(pd, "sampler"); });
     if (!stats.length) { push("# Enable a statistic (click a value on the plot) to collect a distribution", "collect"); return L; }
-    push(lang === "r" ? `N <- ${collectN(cfg)}${collectNote(cfg)}` : `N = ${collectN(cfg)}${collectNote(cfg)}`, "collect");
-    stats.forEach(({ id }) => push(lang === "r" ? `${id} <- numeric(N)` : `${id} = []`, "collect"));
+    push(lang === "r" ? `N = ${collectN(cfg)}${collectNote(cfg)}` : `N = ${collectN(cfg)}${collectNote(cfg)}`, "collect");
+    stats.forEach(({ id }) => push(lang === "r" ? `${id} = numeric(N)` : `${id} = []`, "collect"));
     push(lang === "r" ? "for (i in 1:N) {" : "for i in range(N):", "collect");
     cfg.pipeline.forEach(st => push(ind + drawVec(names[st.id], defDevice(st), lang, resetIdx), "sampler"));
     formulaLines(loopF, plan, lang, null, ind).forEach(t => push(t, "single"));
     if (lang === "py" && needsFrame) push(ind + sampleFrameLinePy(cfg, names, loopF), "sampler");
     stats.forEach(({ s, id }) => {
-      if (lang === "r") push(ind + `${id}[i] <- ${compactStatExpr(s, names)}`, "single");
+      if (lang === "r") push(ind + `${id}[i] = ${compactStatExpr(s, names)}`, "single");
       else compactStatLinesPy(s, id, names, e => `${id}.append(${e})`).forEach(t => push(ind + t, "single"));
     });
     if (lang === "r") push("}", "collect");
@@ -1264,7 +1264,7 @@ function rsStatExpr(s, rsc, lang) {
 function rsDrawLine(rsc, lang) {
   const wr = rsc.withReplacement;
   return lang === "r"
-    ? `samp <- df[sample(nrow(df), n, replace = ${wr ? "TRUE" : "FALSE"}), ]`
+    ? `samp = df[sample(nrow(df), n, replace = ${wr ? "TRUE" : "FALSE"}), ]`
     : `samp = df.sample(n, replace=${wr ? "True" : "False"}, ignore_index=True)`;
 }
 function genRowSample(cfg, lang) {
@@ -1283,22 +1283,22 @@ function genRowSample(cfg, lang) {
   const sampler = mk("sampler");
   if (!R) { sampler.push("import pandas as pd"); if (needsNp) sampler.push("import numpy as np"); if (needsSm) sampler.push("import statsmodels.formula.api as smf"); sampler.push(""); }
   sampler.push("# Sampler — resample whole rows (cases) from the dataset");
-  sampler.push(R ? `df <- read.csv(${JSON.stringify(rsc.file)})` : `df = pd.read_csv(${JSON.stringify(rsc.file)})`);
-  sampler.push(R ? `n <- ${cfg.sampleSize}` : `n = ${cfg.sampleSize}`);
+  sampler.push(R ? `df = read.csv(${JSON.stringify(rsc.file)})` : `df = pd.read_csv(${JSON.stringify(rsc.file)})`);
+  sampler.push(R ? `n = ${cfg.sampleSize}` : `n = ${cfg.sampleSize}`);
   sampler.push(drawLine);
 
   const single = mk("single");
   if (!stats.length) single.push("# Enable a statistic (click a value on the plot) to compute it here");
-  else { single.push("# One value per enabled statistic (this sample)"); stats.forEach(({ s, id }) => single.push(R ? `${id} <- ${rsStatExpr(s, rsc, "r")}` : `${id} = ${rsStatExpr(s, rsc, "py")}`)); }
+  else { single.push("# One value per enabled statistic (this sample)"); stats.forEach(({ s, id }) => single.push(R ? `${id} = ${rsStatExpr(s, rsc, "r")}` : `${id} = ${rsStatExpr(s, rsc, "py")}`)); }
 
   const collect = mk("collect");
   if (!stats.length) collect.push("# Enable a statistic to collect its sampling distribution");
   else {
-    collect.push(R ? `N <- ${collectN(cfg)}${collectNote(cfg)}` : `N = ${collectN(cfg)}${collectNote(cfg)}`);
-    stats.forEach(({ id }) => collect.push(R ? `${id} <- numeric(N)` : `${id} = []`));
+    collect.push(R ? `N = ${collectN(cfg)}${collectNote(cfg)}` : `N = ${collectN(cfg)}${collectNote(cfg)}`);
+    stats.forEach(({ id }) => collect.push(R ? `${id} = numeric(N)` : `${id} = []`));
     collect.push(R ? "for (i in 1:N) {" : "for i in range(N):");
     collect.push(ind + drawLine);
-    stats.forEach(({ s, id }) => collect.push(ind + (R ? `${id}[i] <- ${rsStatExpr(s, rsc, "r")}` : `${id}.append(${rsStatExpr(s, rsc, "py")})`)));
+    stats.forEach(({ s, id }) => collect.push(ind + (R ? `${id}[i] = ${rsStatExpr(s, rsc, "r")}` : `${id}.append(${rsStatExpr(s, rsc, "py")})`)));
     if (R) collect.push("}"); else collect.push(statDfLinePy(stats));
     derLines.forEach(t => collect.push(t));
   }
@@ -1323,14 +1323,14 @@ function genRowSampleIntegrated(cfg, lang) {
   const L = [], push = (text, section) => L.push({ text, section });
   if (!R) { push("import pandas as pd", "sampler"); if (needsNp) push("import numpy as np", "sampler"); if (needsSm) push("import statsmodels.formula.api as smf", "sampler"); push("", "sampler"); }
   push("# Set up the sampler — resample whole rows (cases)", "sampler");
-  push(R ? `df <- read.csv(${JSON.stringify(rsc.file)})` : `df = pd.read_csv(${JSON.stringify(rsc.file)})`, "sampler");
-  push(R ? `n <- ${cfg.sampleSize}` : `n = ${cfg.sampleSize}`, "sampler");
+  push(R ? `df = read.csv(${JSON.stringify(rsc.file)})` : `df = pd.read_csv(${JSON.stringify(rsc.file)})`, "sampler");
+  push(R ? `n = ${cfg.sampleSize}` : `n = ${cfg.sampleSize}`, "sampler");
   if (!stats.length) { push("# Enable a statistic (click a value on the plot) to collect a distribution", "collect"); return L; }
-  push(R ? `N <- ${collectN(cfg)}${collectNote(cfg)}` : `N = ${collectN(cfg)}${collectNote(cfg)}`, "collect");
-  stats.forEach(({ id }) => push(R ? `${id} <- numeric(N)` : `${id} = []`, "collect"));
+  push(R ? `N = ${collectN(cfg)}${collectNote(cfg)}` : `N = ${collectN(cfg)}${collectNote(cfg)}`, "collect");
+  stats.forEach(({ id }) => push(R ? `${id} = numeric(N)` : `${id} = []`, "collect"));
   push(R ? "for (i in 1:N) {" : "for i in range(N):", "collect");
   push(ind + drawLine, "sampler");
-  stats.forEach(({ s, id }) => push(ind + (R ? `${id}[i] <- ${rsStatExpr(s, rsc, "r")}` : `${id}.append(${rsStatExpr(s, rsc, "py")})`), "single"));
+  stats.forEach(({ s, id }) => push(ind + (R ? `${id}[i] = ${rsStatExpr(s, rsc, "r")}` : `${id}.append(${rsStatExpr(s, rsc, "py")})`), "single"));
   if (R) push("}", "collect"); else push(statDfLinePy(stats), "collect");
   derLines.forEach(t => push(t, "collect"));
   push("", "inference");
