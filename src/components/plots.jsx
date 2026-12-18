@@ -818,34 +818,46 @@ export function CopyImageButton({ targetRef, options, label = "⧉ Copy image", 
     if (!node) return;
     const fail = () => { setMsg("err"); setTimeout(() => setMsg(""), 2200); };
     if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === "undefined") { fail(); return; }
-    // Marker class for capture-only layout overrides (e.g. left-aligning the sampler's run
-    // controls so a one-device sampler crops narrow instead of spanning the panel width).
-    // html-to-image inlines computed styles, so the class-driven CSS is honored in the PNG.
-    node.classList.add("capturing-image");
-    // html-to-image clones nodes via cloneNode, which copies the `checked` *attribute* (the
-    // initial mount state) but not the live `.checked` property React controls — so a
-    // without-replacement checkbox would still rasterize as checked. Sync the attribute to the
-    // current property before capture, then restore, so the image matches the checkbox state.
-    const checkboxes = Array.from(node.querySelectorAll('input[type="checkbox"]'));
-    const prevChecked = checkboxes.map(c => c.hasAttribute("checked"));
-    checkboxes.forEach(c => { if (c.checked) c.setAttribute("checked", ""); else c.removeAttribute("checked"); });
+    // Rasterize an off-screen copy, never the live node: capture-only layout overrides (the
+    // `capturing-image` class, e.g. left-aligning the sampler's run controls so a one-device
+    // sampler crops narrow) would otherwise visibly shift the page for the whole capture.
+    // html-to-image inlines the copy's computed styles, so the class-driven CSS reaches the PNG.
     const pruned = pruneScrolledOut(node);
+    const shot = node.cloneNode(true);
+    pruned.forEach(el => el.removeAttribute("data-no-capture"));
+    // cloneNode doesn't carry live form state reliably (select choice, React-controlled values),
+    // and html-to-image's own cloneNode copies only the `checked` *attribute* — so sync values
+    // and the checked attribute onto the copy, so the image matches what's on screen.
+    const live = node.querySelectorAll("input,select,textarea"), copies = shot.querySelectorAll("input,select,textarea");
+    live.forEach((el, i) => {
+      const c = copies[i]; if (!c) return;
+      if (el.type === "checkbox" || el.type === "radio") {
+        c.checked = el.checked;
+        if (el.checked) c.setAttribute("checked", ""); else c.removeAttribute("checked");
+      } else c.value = el.value;
+    });
+    shot.classList.add("capturing-image");
+    // The app's font/colour are inherited from an ancestor, so copy them onto the host.
+    const cs = getComputedStyle(node);
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    Object.assign(host.style, { position:"fixed", left:"-100000px", top:"0", pointerEvents:"none",
+      width: node.getBoundingClientRect().width + "px", fontFamily: cs.fontFamily, fontSize: cs.fontSize,
+      lineHeight: cs.lineHeight, color: cs.color, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing });
+    host.appendChild(shot);
+    document.body.appendChild(host);
     try {
       // Match the on-screen theme so the PNG isn't transparent when pasted into Word.
       const bgc = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim() || "#fff";
       const filter = n => !(n && n.dataset && n.dataset.noCapture === "1");
-      const blobP = toCanvas(node, { pixelRatio: 2, backgroundColor: bgc, skipFonts: true, cacheBust: true, filter, ...options })
+      const blobP = toCanvas(shot, { pixelRatio: 2, backgroundColor: bgc, skipFonts: true, cacheBust: true, filter, ...options })
         .then(canvas => new Promise((res, rej) => cropCanvas(canvas).toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/png")));
       // Hand the clipboard a Promise<Blob> and start the write now, inside the click gesture,
       // so a slow rasterize can't outlive the user activation the write needs.
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blobP })]);
       setMsg("ok"); setTimeout(() => setMsg(""), 2200);
     } catch { fail(); }
-    finally {
-      node.classList.remove("capturing-image");
-      checkboxes.forEach((c, i) => { if (prevChecked[i]) c.setAttribute("checked", ""); else c.removeAttribute("checked"); });
-      pruned.forEach(el => el.removeAttribute("data-no-capture"));
-    }
+    finally { host.remove(); }
   };
   // The wrapper is tagged data-no-capture so the button never appears in an image of a region
   // that contains it (e.g. the sampler).

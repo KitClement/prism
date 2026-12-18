@@ -8,7 +8,7 @@ const CTL_H = 26, CTL_R = 6;
 const ctl = { height:CTL_H, boxSizing:"border-box", fontFamily:"inherit", fontSize:12, lineHeight:"18px", verticalAlign:"middle" };
 const iSm = { ...ctl, padding:"0 6px", borderWidth:1, borderStyle:"solid", borderColor:"var(--border-2)", borderRadius:CTL_R, background:"var(--surface)", color:"var(--text)" };
 const btnX = { background:"none", border:"none", color:"var(--text-faint)", cursor:"pointer", fontSize:15, padding:"0 2px", lineHeight:1 };
-const btnPlus = { ...ctl, padding:"0 10px", background:"var(--surface-3)", borderWidth:1, borderStyle:"dashed", borderColor:"var(--border-2)", borderRadius:CTL_R, cursor:"pointer", color:"var(--text-2)", fontWeight:500 };
+const btnPlus = { ...ctl, padding:"0 10px", background:"var(--surface-3)", borderWidth:1, borderStyle:"dashed", borderColor:"var(--border-2)", borderRadius:CTL_R, cursor:"pointer", color:"var(--text-2)", fontWeight:500, whiteSpace:"nowrap" };
 const btnArr = { background:"none", border:"1px solid var(--border)", borderRadius:4, fontSize:12, cursor:"pointer", color:"var(--text-3)", padding:"1px 4px" };
 const btnNav = { ...ctl, padding:"0 10px", background:"var(--surface)", borderWidth:1, borderStyle:"solid", borderColor:"var(--border-2)", borderRadius:CTL_R, cursor:"pointer", color:"var(--text-2)", fontWeight:500, whiteSpace:"nowrap" };
 const ctrlLbl = { fontSize:12, color:"var(--text-2)", display:"flex", alignItems:"center" };
