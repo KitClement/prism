@@ -51,9 +51,11 @@ export function snapMeasure(v, candidates, pxPerUnit, cursorY = null, threshold 
   return best;
 }
 
-// Snap a middle band to the **smallest achievable central band that covers ≥ `target`** — a
+// Snap a middle band to the **first equal-tails band that covers ≥ `target`** — a
 // conservative CI: setting 0.95 yields an interval whose coverage is at least 0.95 (never
-// under, even though discrete data rarely lands exactly on the nominal level). Builds the
+// under, even though discrete data rarely lands exactly on the nominal level). "Central" means
+// balanced tail counts, not centred on the mean, and it is not a search over all bands: another
+// band may be narrower or closer to the target, but with less even tails. Builds the
 // nested family of *central* bands — start at the median value and repeatedly extend whichever
 // side currently has the larger excluded tail (ties → the upper side, matching the divider's
 // inclusive-upper convention) — and stops at the first band reaching the target (else the full

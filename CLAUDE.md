@@ -363,12 +363,14 @@ Both are off by default and gated to plots where they make sense.
     outer regions (a two-sided p-value) and its proportion box shows/drives the **combined tail
     mass** — each tail **inclusive** of its cut (`x ≤ lo`, `x ≥ hi`, like the one-sided tails; the
     on-plot labels show just those two tails, not the middle) — complementary to the middle (a 0.05 tails box ⇒ a 0.95 central band). A range (either
-    framing) uses `measure.js` `conservativeBand` for the central band: the **smallest achievable
-    central band that covers ≥ the target** — so a 0.95 middle (or 0.05 tails) yields an interval
+    framing) uses `measure.js` `conservativeBand` for the central band: the **first
+    equal-tails band that covers ≥ the target** — so a 0.95 middle (or 0.05 tails) yields an interval
     covering *at least* 0.95 (conservative; discrete data rarely lands exactly on the nominal
     level). It walks the nested central family (start at the median value, each step extends
     whichever side has the larger excluded tail, ties → upper) and stops at the first band
-    reaching the target. A single **tail** snaps to a standard interpolating percentile
+    reaching the target. It balances tail counts rather than centring on the mean or searching
+    all bands, so a band closer to the target (or narrower) can exist with less even tails —
+    intended. A single **tail** snaps to a standard interpolating percentile
     (`stats.js` `quantile`): the `1-m` percentile for a right tail, the `m` percentile for a left
     tail (the critical value). Both are O(N + k log k) — no per-value rescans. Toggling Range,
     direction, or the Middle/Tails framing resets `divBy` to `"value"`. `divPct` is stored as a

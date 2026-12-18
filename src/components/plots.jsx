@@ -1244,7 +1244,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     const allCats = levelsOf(binLevels, catVar, catCount);
     const cats = collapseCats(allCats, catCount, expandCats || !!binLevels[catVar]).shown;
     const catSet = new Set(cats.filter(c => c !== OTHER_CAT));
-    const groupOf = v => catSet.has(v) ? v : OTHER_CAT;
+    const groupOf = v => catSet.has(String(v)) ? String(v) : OTHER_CAT;
     const groups = cats.map(cat => ({ label: cat,
       values: rows.map(r => groupOf(r[catVar]) === cat ? toNum(r[numVar]) : NaN).filter(v => !isNaN(v)) }));
     const gMeans = showMean ? groups.map(g => g.values.reduce((a, b) => a + b, 0) / (g.values.length || 1)) : [];
@@ -1272,7 +1272,7 @@ function Plot({ rows: rowsIn, headers, nameOf, xVar: xVarIn, yVar: yVarIn, setXV
     const { lo, hi } = divDomain, want = divRange ? 2 : 1;
     if (pctActive && divDomain.values.length) {
       const vals = divDomain.values, m = divPct;
-      // Range (CI) → the smallest achievable central band covering ≥ m (conservative — covers
+      // Range (CI) → the first equal-tails band covering ≥ m (conservative — covers
       // at least the set proportion; `conservativeBand`). Single tail → a standard interpolating
       // percentile critical value (the 1-m percentile for a right tail, the m percentile for a
       // left tail; constraint #5 `quantile`).
@@ -3020,7 +3020,7 @@ function UniCatPlot({ rows, levels, catVar, nameOf, R, width, showCount = true, 
   // Rows for a shown cell: named category → its bucket; the "Other" cell collects
   // every row whose category fell outside the shown named set.
   const cellRowsOf = c => c === OTHER_CAT
-    ? rows.filter(r => { const v = r[catVar]; return v !== "" && v !== undefined && !namedSet.has(v); })
+    ? rows.filter(r => { const v = r[catVar]; return v !== "" && v !== undefined && !namedSet.has(String(v)); })
     : (rowsByCat[c] || []);
   const cellCount = c => cellRowsOf(c).length;
 
@@ -3130,8 +3130,8 @@ function CatCatGrid({ rows, levels, xVar, yVar, nameOf, R, width, showCount = tr
   rows.forEach(r => {
     let xc = r[xVar], yc = r[yVar];
     if (xc === "" || xc === undefined || yc === "" || yc === undefined) return;
-    xc = xSet.has(xc) ? xc : OTHER_CAT;
-    yc = ySet.has(yc) ? yc : OTHER_CAT;
+    xc = xSet.has(String(xc)) ? String(xc) : OTHER_CAT;
+    yc = ySet.has(String(yc)) ? String(yc) : OTHER_CAT;
     if (grid[yc] && grid[yc][xc] !== undefined) grid[yc][xc].push(r);
   });
 
@@ -3251,7 +3251,7 @@ function SplitDotPlots({ rows, levels, catVar, numVar, nameOf, R, width, isTime,
   const allCats = single ? [ALL] : levelsOf(levels, catVar, catCount);
   const { shown: cats, isCollapsed } = single ? { shown: allCats, isCollapsed: false } : collapseCats(allCats, catCount, expanded || !!(levels && levels[catVar]));
   const catSet = new Set(cats.filter(c => c !== OTHER_CAT));
-  const groupOf = v => single ? ALL : catSet.has(v) ? v : OTHER_CAT;
+  const groupOf = v => single ? ALL : catSet.has(String(v)) ? String(v) : OTHER_CAT;
 
   // Shared numeric scale across all groups for fair comparison (time-aware)
   const allNums = rows.map(r => toNum(r[numVar])).filter(v => !isNaN(v));
