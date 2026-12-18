@@ -72,9 +72,8 @@ export function buildSaveFile(state) {
       sampleData: asArr(s.sampleData),
       currentSample: s.currentSample || null,
       // Formulas over the sampler's columns (stage ids stay out — they reference by name).
+      // The Join column (toggled from the Draws table) is the formula with auto:"join".
       formulas: coerceFormulas(s.sampleFormulas),
-      // The student deleted the default Join column — don't add it back on open.
-      joinOff: !!s.joinOff,
     },
     collect: {
       trackedStats: asArr(s.trackedStats),
@@ -165,7 +164,7 @@ export function coerceSession(raw) {
     sampleData: asArr(results.sampleData).filter(isObj),
     currentSample: coerceCurrentSample(results.currentSample),
     sampleFormulas: coerceFormulas(results.formulas),
-    joinOff: results.joinOff === true,
+    // (An older file's results.joinOff is ignored: Join is off unless its formula is present.)
 
     trackedStats: asArr(collect.trackedStats).filter(isTrackedStat),
     collectRows: asArr(collect.rows).filter(r => isObj(r) && "_id" in r),

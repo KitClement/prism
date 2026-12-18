@@ -231,11 +231,13 @@ function FormulaRow({ f, result, chips, onSetText, onRename, onRemove, autoFocus
 // `formulas` [{id,name,text}] · `results` from applyFormulas (same order) · `colNames` the
 // data columns a formula may use · `onChange(nextFormulas)` · optional `onTrack(result)` /
 // `isTracked(result)` make a summary value click-to-track (Sample Results only).
-function FormulaPanel({ formulas, results, colNames, onChange, title = "Formulas", onTrack, isTracked }) {
+// `extraNames` (optional): columns that aren't listed as rows but can be referenced — the
+// Sample Results Join column, a locked formula toggled from the Draws table.
+function FormulaPanel({ formulas, results, colNames, extraNames = [], onChange, title = "Formulas", onTrack, isTracked }) {
   const [justAdded, setJustAdded] = useState(null);
   const byId = Object.fromEntries((results || []).map(r => [r.id, r]));
   const names = formulas.map(f => f.name);
-  const allNames = [...colNames, ...names.filter(Boolean)];
+  const allNames = [...colNames, ...extraNames, ...names.filter(Boolean)];
   // Letters for every column and formula, in order, skipping any letter that is itself a
   // column/formula name (case-insensitively) so a typed letter is never ambiguous.
   const letters = useMemo(() => {
@@ -252,7 +254,7 @@ function FormulaPanel({ formulas, results, colNames, onChange, title = "Formulas
 
   const add = () => {
     let i = formulas.length + 1, name = `formula${i}`;
-    while (names.includes(name) || colNames.includes(name)) name = `formula${++i}`;
+    while (names.includes(name) || colNames.includes(name) || extraNames.includes(name)) name = `formula${++i}`;
     const f = { id: uid(), name, text: "" };
     setJustAdded(f.id);
     onChange([...formulas, f]);

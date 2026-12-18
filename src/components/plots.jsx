@@ -2594,7 +2594,9 @@ function EDAPlot({ rows, headers, onChange, formulas, formulaResult, onFormulasC
 // ══════════════════════════════════════════════════════════════════════════════
 // `computedCols` (optional): formula columns ({ key, numeric }) among `varNames` — shown
 // italic and number-formatted in the Draws table (their values are computed, not drawn).
-function SampleResults({ sampleData, varNames, varKinds, nameOf, onTrackStat, onTrackDiff, trackedStats, initialView, onViewChange, computedCols, combine }) {
+// `joinToggle` (optional, 2+ stages): { on, text, onChange } — the Join pill beside the Draws
+// label, which adds/removes the hidden `join(A, B, …)` column.
+function SampleResults({ sampleData, varNames, varKinds, nameOf, onTrackStat, onTrackDiff, trackedStats, initialView, onViewChange, computedCols, combine, joinToggle }) {
   // `varNames` are device IDS (the plot/table headers); `nameOf(id)` resolves the
   // display name. `nm` falls back to identity so this still works if no map is passed.
   // `initialView` (optional) seeds the view for Save/Open; xVar here is a column id, so it
@@ -2649,7 +2651,13 @@ function SampleResults({ sampleData, varNames, varKinds, nameOf, onTrackStat, on
     <div style={{ display:"flex", gap:14, flexWrap:"wrap", alignItems:"flex-start" }}>
       {/* LEFT: data table (chronological, auto-scrolling) */}
       <div style={{ flex:"1 1 240px", minWidth:200, maxWidth:340 }}>
-        <div style={{ fontSize:12, fontWeight:700, color:"var(--text-3)", letterSpacing:1, textTransform:"uppercase", marginBottom:8 }}>Draws</div>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, marginBottom:8, minHeight:22 }}>
+          <div style={{ fontSize:12, fontWeight:700, color:"var(--text-3)", letterSpacing:1, textTransform:"uppercase" }}>Draws</div>
+          {joinToggle && (
+            <Toggle small on={joinToggle.on} onChange={joinToggle.onChange} label="Join"
+              title={`${joinToggle.on ? "Remove" : "Add"} a Join column: ${joinToggle.text} — each draw's outcomes combined into one`} />
+          )}
+        </div>
         <div ref={scrollRef} style={{ maxHeight:300, overflow:"auto", border:"1px solid var(--border)", borderRadius:8 }}>
           <table style={{ borderCollapse:"collapse", fontSize:12, width:"100%" }}>
             <caption className="sr-only">Raw draws — one row per draw, one column per sampler variable.</caption>

@@ -227,9 +227,9 @@ export default function App() {
   // with `columns` below) is the ONE place sample rows gain those values — every stat call
   // goes through it, on both accumulation paths.
   const [sampleFormulas, setSampleFormulas] = useState([]);
-  // A sampler with 2+ stages gets an automatic Join column (`auto: "join"`, `join(A, B, …)`)
-  // that follows the stages; deleting it sets joinOff so it doesn't come back (saved with Save).
-  const [joinOff, setJoinOff] = useState(false);
+  // A sampler with 2+ stages can turn on a Join column (the Draws table's Join checkbox): a
+  // hidden, locked formula (`auto: "join"`, `join(A, B, …)`) that follows the stages. Its
+  // presence in sampleFormulas IS the on/off state (saved with Save like any formula).
   // Bumped to force a re-render after a guard is declined, so controlled inputs
   // (sample-size box, device fields) snap back to their unchanged state instead of
   // showing the rejected edit.
@@ -486,13 +486,7 @@ export default function App() {
       clearCollected();
     }
     if (removedKeys.size) setTrackedStats(ts => dropDependents(ts, ts.filter(s => [s.variable, s.variable2, s.condVar].some(r => removedKeys.has(r))).map(s => s.id)));
-    // The automatic Join stops following the stages once the student edits its text, and
-    // stays gone once deleted.
-    if (prev.some(o => o.auto === "join" && !next.some(x => x.id === o.id))) setJoinOff(true);
-    setSampleFormulas(next.map(n => {
-      const o = n.auto && prev.find(x => x.id === n.id);
-      return o && renameAll(o.text) !== n.text ? { ...n, auto: null } : n;
-    }));
+    setSampleFormulas(next);
     return true;
   };
   // Track a summary formula's value (one number per sample), like clicking a plot statistic.
@@ -510,9 +504,8 @@ export default function App() {
   // Sample formulas reference sampler columns by display name; applied rows gain each column
   // formula under FORMULA_KEY (and each summary's value — see withFormulas).
   const formulaCols = useMemo(() => columns.map(c => ({ key: c.id, name: c.name })), [columns]);
-  // Keep the automatic Join in step with the stages (one name per normal stage; a row-sample
-  // stage's CSV columns aren't separate draws). It's added first in the list, unless the
-  // student removed it (joinOff) or already has something named "Join".
+  // Keep the Join (when on) in step with the stages (one name per normal stage; a row-sample
+  // stage's CSV columns aren't separate draws); it's removed when fewer than 2 stages remain.
   const joinWant = (() => {
     const names = columns.filter(c => !String(c.id).includes("::")).map(c => c.name);
     return names.length >= 2 ? joinText(names) : null;
@@ -524,10 +517,24 @@ export default function App() {
         if (!joinWant) return fs.filter(f => f !== auto);
         return auto.text === joinWant ? fs : fs.map(f => f === auto ? { ...f, text: joinWant } : f);
       }
-      if (!joinWant || joinOff || fs.some(f => (f.name || "").trim() === "Join")) return fs;
-      return [{ id: uid(), name: "Join", text: joinWant, auto: "join" }, ...fs];
+      return fs;
     });
-  }, [joinWant, joinOff]);
+  }, [joinWant]);
+  const joinFormula = sampleFormulas.find(f => f.auto === "join") || null;
+  // Join checkbox: on adds the hidden formula first in the list ("Join", or Join2… if taken);
+  // off removes it through changeSampleFormulas (confirm + drop the stats that read it).
+  const toggleJoin = on => {
+    if (!on) return changeSampleFormulas(sampleFormulas.filter(f => f.auto !== "join"));
+    if (joinFormula || !joinWant) return;
+    const taken = new Set([...columns.map(c => c.name), ...sampleFormulas.map(f => (f.name || "").trim())]);
+    let name = "Join", i = 1;
+    while (taken.has(name)) name = "Join" + (++i);
+    changeSampleFormulas([{ id: uid(), name, text: joinWant, auto: "join" }, ...sampleFormulas]);
+  };
+  // The Formulas panel lists only the student's own formulas; the Join stays attached (first).
+  const visibleSampleFormulas = sampleFormulas.filter(f => f.auto !== "join");
+  const changeVisibleSampleFormulas = (next, combined) =>
+    changeSampleFormulas(joinFormula ? [joinFormula, ...next] : next, combined);
   const statRows = useCallback(rows => withFormulas(rows, formulaCols, sampleFormulas).rows, [formulaCols, sampleFormulas]);
   const sampleApplied = useMemo(() => withFormulas(sampleData, formulaCols, sampleFormulas), [sampleData, formulaCols, sampleFormulas]);
   const currentSampleStatRows = useMemo(() => currentSample ? statRows(currentSample.rows) : null, [currentSample, statRows]);
@@ -882,7 +889,7 @@ export default function App() {
   const saveSession = () => {
     const state = {
       hidden, hiddenData, pipeline, sampleSize, runMode, stopRule,
-      dataset, sampleData, currentSample, sampleFormulas, joinOff,
+      dataset, sampleData, currentSample, sampleFormulas,
       trackedStats, collectRows, collectSelectedIds, batchSize,
       codeLang, cbMode, animSpeed, dark,
       // Each slot's blob is a JSON string; parse back to an object for the plain-JSON file.
@@ -925,7 +932,6 @@ export default function App() {
     setSampleData(identity ? session.sampleData : []);
     setCurrentSample(identity ? session.currentSample : null);
     setSampleFormulas(identity ? (session.sampleFormulas || []) : []);
-    setJoinOff(identity ? !!session.joinOff : false);
     setCollectRows(identity ? session.collectRows : []);
     setCollectSelectedIds(new Set(identity ? session.collectSelectedIds : []));
     setCollectScroll(null);
@@ -1264,10 +1270,12 @@ export default function App() {
           {sampleData.length > 0 && <span style={{ fontSize:12, color:"var(--text-3)" }}>n = {sampleData.length}</span>}
         </div>
         <SampleResults key={sessionKey} sampleData={sampleApplied.rows} computedCols={sampleFormulaCols} varNames={varIds} varKinds={varKinds} nameOf={nameOf} onTrackStat={trackStat} onTrackDiff={trackDifference} trackedStats={trackedStats}
-          combine={sampleCombine} initialView={initialViews.sample} onViewChange={onSampleView} />
+          combine={sampleCombine} initialView={initialViews.sample} onViewChange={onSampleView}
+          joinToggle={joinWant ? { on: !!joinFormula, text: joinWant, onChange: toggleJoin } : null} />
         {pipeline.length > 0 && (
-          <FormulaPanel formulas={sampleFormulas} results={sampleApplied.results}
-            colNames={columns.map(c => c.name)} onChange={changeSampleFormulas}
+          <FormulaPanel formulas={visibleSampleFormulas} results={sampleApplied.results}
+            colNames={columns.map(c => c.name)} extraNames={joinFormula ? [joinFormula.name] : []}
+            onChange={changeVisibleSampleFormulas}
             onTrack={sampleData.length ? trackFormulaSummary : null}
             isTracked={r => trackedStats.some(s => s.fn === "formula" && s.variable === r.key)} />
         )}
